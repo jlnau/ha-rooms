@@ -366,6 +366,9 @@
     // floor, walls and furniture near it show their real colours, and adds a tinted glow on top.
     const gid = clipId;
     let holes = "", glows = "", gdefs = "", stars = "";
+    // Lights tucked under furniture: their light spills out from beneath it, and the furniture itself blocks it.
+    let uHoles = "", uGlows = "", uOcc = "";
+    const uSeen = new Set();
     const gradIds = {};
     // curPal: while an effect runs, the colours it cycles through; the glow slowly shifts between them.
     let curPal = null;
@@ -524,7 +527,16 @@
         case "strip": {
           const [a, b] = stripEnds(it), len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(3, Math.ceil(len / 0.5));
           const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-          if (it.mount === "under") {
+          const m0 = at(0.5);
+          const occ = it.mount === "under" ? items.find((o2) => o2.x && o2.y && o2.type !== "rug" && Math.min(...o2.x) <= m0[0] && m0[0] <= Math.max(...o2.x) && Math.min(...o2.y) <= m0[1] && m0[1] <= Math.max(...o2.y)) : null;
+          if (occ) {
+            // The light spills out from all round the furniture on the floor; the furniture blocks it (see the masks below).
+            const pad = 0.7, x0 = Math.max(0, Math.min(...occ.x) - pad), x1 = Math.min(W, Math.max(...occ.x) + pad), y0 = Math.max(0, Math.min(...occ.y) - pad), y1 = Math.min(D, Math.max(...occ.y) + pad);
+            const poly = ps([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]]);
+            uHoles += `<polygon points="${poly}" fill="#000" opacity="${Math.min(1, k * 0.9).toFixed(2)}" filter="url(#${gid}f)"/>`;
+            uGlows += `<polygon points="${poly}" fill="${col}" opacity="${Math.min(1, k * 0.3 * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("fill") : ""}</polygon>`;
+            if (!uSeen.has(occ)) { uSeen.add(occ); uOcc += drawItem(occ); }
+          } else if (it.mount === "under") {
             // Tucked under furniture: only a glow on the floor around it.
             blurLine(a, b, 0.9 * s, k * 0.8, col, 0.4);
             for (let i = 0; i <= n; i++) { const q = at(i / n); pool(q[0], q[1], 0, 0.9, k * 0.4, col, 0.14); }
@@ -558,9 +570,12 @@
     })();
     o += `<defs><radialGradient id="${gid}h"><stop offset="0" stop-color="#000" stop-opacity="1"/><stop offset=".35" stop-color="#000" stop-opacity=".72"/><stop offset=".7" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
       <filter id="${gid}f" filterUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><feGaussianBlur stdDeviation="${f1(0.3 * s)}"/></filter>${gdefs}
-      <mask id="${gid}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${holes}</mask></defs>
+      <filter id="${gid}wh" filterUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>
+      <filter id="${gid}bk" filterUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter>
+      <mask id="${gid}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${uHoles}${uOcc ? `<g filter="url(#${gid}wh)">${uOcc}</g>` : ""}${holes}</mask>
+      <mask id="${gid}u" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${uOcc ? `<g filter="url(#${gid}bk)">${uOcc}</g>` : ""}</mask></defs>
       <polygon points="${hull.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}" fill="#05070f" fill-opacity="${ambient}" mask="url(#${gid}m)" pointer-events="none"/>
-      <g pointer-events="none" style="mix-blend-mode:screen">${glows}</g><g pointer-events="none">${stars}</g>${offMarkers()}`;
+      <g pointer-events="none" style="mix-blend-mode:screen">${glows}${uGlows ? `<g mask="url(#${gid}u)">${uGlows}</g>` : ""}</g><g pointer-events="none">${stars}</g>${offMarkers()}`;
 
     // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
