@@ -361,7 +361,8 @@
           <label class="f wide">Name<input data-item="name" value="${esc(it.name || "")}" placeholder="${esc(cat.label)}"></label>
           ${isLight ? `<label class="f wide">Light or switch<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
           ${fieldHtml}
-        </div>${pts}${litHtml}
+        </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div><div class="hint">${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? "Always this colour in the room." : "Automatic: follows the colour the light is set to."}</div>
+          <div class="acts"><input type="color" data-item="tint" value="${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : "#ffd9a0"}" title="Pick a colour">${it.tint ? `<button data-a="tintclear">Automatic</button>` : ""}</div>` : ""}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
     }
     static lightTypes() { return LIGHT_KEYS; }
@@ -590,6 +591,7 @@
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
         case "litpick": this._litMode = !this._litMode; this._renderPlan(); return this._renderProps();
+        case "tintclear": delete rm.items[this._sel].tint; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
         case "litclear": delete rm.items[this._sel].lit; this._litMode = false; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
         case "dup": {
           const c = clone(rm.items[this._sel]);
@@ -680,7 +682,7 @@
         if (v == null) { const ks = t.dataset.item.split("."); if (ks.length === 1) delete it[ks[0]]; } else setPath(it, t.dataset.item, v);
         this._dirty = true;
         this._renderPlan(); this._renderPreviewOnly();
-        if (t.dataset.item === "entity") this._renderProps();
+        if (t.dataset.item === "entity" || t.dataset.item === "tint") this._renderProps();
         return;
       }
       const r = t.dataset.room;

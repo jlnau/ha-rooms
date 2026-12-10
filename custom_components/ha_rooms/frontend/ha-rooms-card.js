@@ -438,9 +438,10 @@
     };
     items.forEach((it) => {
       if (!it.entity || !isOn(it.entity)) return;
-      const col = colOf(it.entity), k = bright(it.entity);
-      gm = tintOf(it.entity);
-      curPal = lc(it.entity).pal;
+      const manual = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : null;
+      const col = manual || colOf(it.entity), k = bright(it.entity);
+      gm = manual ? 2 : tintOf(it.entity);
+      curPal = manual ? null : lc(it.entity).pal;
       switch (it.type) {
         case "ceiling": {
           const lr = litRect(it);
@@ -575,7 +576,21 @@
       <mask id="${gid}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${uHoles}${uOcc ? `<g filter="url(#${gid}wh)">${uOcc}</g>` : ""}${holes}</mask>
       <mask id="${gid}u" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${uOcc ? `<g filter="url(#${gid}bk)">${uOcc}</g>` : ""}</mask></defs>
       <polygon points="${hull.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}" fill="#05070f" fill-opacity="${ambient}" mask="url(#${gid}m)" pointer-events="none"/>
-      <g pointer-events="none" style="mix-blend-mode:screen">${glows}${uGlows ? `<g mask="url(#${gid}u)">${uGlows}</g>` : ""}</g><g pointer-events="none">${stars}</g>${offMarkers()}`;
+      <g pointer-events="none" style="mix-blend-mode:screen">${glows}${uGlows ? `<g mask="url(#${gid}u)">${uGlows}</g>` : ""}</g><g pointer-events="none">${stars}</g>${offMarkers()}${underMarkers()}`;
+
+    // A strip tucked under furniture can't be seen or tapped, so it gets a small bulb to tap, drawn above everything.
+    function underMarkers() {
+      let m = "";
+      items.forEach((it) => {
+        if (it.type !== "strip" || it.mount !== "under" || !it.entity) return;
+        const on = isOn(it.entity), [a, b] = stripEnds(it), q = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.03), x = q[0], y = q[1];
+        const ink = on ? "#3a2a05" : "#E6E3D8";
+        m += `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}" style="cursor:pointer"><circle cx="${f1(x)}" cy="${f1(y)}" r="9" fill="${on ? "#FAC775" : "#05070f"}" fill-opacity="${on ? 0.95 : 0.6}" stroke="#E6E3D8" stroke-opacity=".85" stroke-width="1.2"/>
+          <path d="M${f1(x - 2.6)} ${f1(y + 3.4)} h5.2 M${f1(x - 1.8)} ${f1(y + 5.4)} h3.6" stroke="${ink}" stroke-width="1" stroke-linecap="round" fill="none"/>
+          <path d="M${f1(x - 2.2)} ${f1(y + 3.2)} C${f1(x - 5)} ${f1(y - 0.5)} ${f1(x - 3.2)} ${f1(y - 5.2)} ${f1(x)} ${f1(y - 5.2)} C${f1(x + 3.2)} ${f1(y - 5.2)} ${f1(x + 5)} ${f1(y - 0.5)} ${f1(x + 2.2)} ${f1(y + 3.2)} Z" fill="none" stroke="${ink}" stroke-width="1"/></g>`;
+      });
+      return m;
+    }
 
     // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
@@ -584,7 +599,7 @@
 
     function drawItem(it) {
       const on = it.entity ? isOn(it.entity) : false;
-      const c = it.entity ? colOf(it.entity) : "#FAC775";
+      const c = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : it.entity ? colOf(it.entity) : "#FAC775";
       const off = "#B4B2A9";
       const pt = (x, y, z) => P(x, y, z).map((n) => n.toFixed(1));
       const wrap = (inner, hit) => (it.entity ? `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}">${hit || ""}${inner}</g>` : inner);

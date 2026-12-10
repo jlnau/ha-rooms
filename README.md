@@ -59,3 +59,7 @@ Select a ceiling light (or downlights) in the editor and press **Select area on 
 ### LED strip mounting
 
 Each LED strip has a **Mounting** choice: free (as placed), wall mounted (washes the wall it is on), on the floor, or under furniture (hidden under the bed or cabinet, only its glow on the floor shows). Stored as `mount: "wall" | "floor" | "under"`.
+
+### Light colour and hidden strips
+
+Every light has a **Colour of the light** picker in the editor. A picked colour is always used for that light's glow in the room (`tint: "#rrggbb"`); **Automatic** goes back to following the light's real colour. A strip set to *Under furniture* shows a small bulb you can tap to turn it on and off.
