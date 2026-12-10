@@ -679,10 +679,12 @@
             <path d="M${t[0] - 7} ${t[1]} L${top[0] - 4} ${top[1]} L${Number(top[0]) + 4} ${top[1]} L${Number(t[0]) + 7} ${t[1]} Z" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "downlights": {
-          let inner = "";
+          // Each fitting is a small shaded globe, so it reads as a 3D bulb whichever way the room is turned.
+          const dg = `${clipId}dg${items.indexOf(it)}`, lo = on ? "#FAEEDA" : "#C9C6BB", mid = on ? "#FAC775" : "#A3A196", hi = on ? c : "#6f6d66";
+          let inner = `<defs><radialGradient id="${dg}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="${lo}"/><stop offset=".75" stop-color="${mid}"/><stop offset="1" stop-color="${hi}"/></radialGradient></defs>`;
           (it.points || []).forEach((p) => {
-            const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it);
-            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="${7 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.45)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="${4 * z1}" ry="${2.2 * z1}" fill="${on ? "#FAEEDA" : dim("#888780")}" stroke="#5F5E5A" stroke-width=".5"/>`;
+            const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it), r = 5 * z1;
+            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="${9 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="url(#${dg})" stroke="#5F5E5A" stroke-width=".4"/>`;
           });
           return wrap(inner);
         }

@@ -463,10 +463,10 @@
           it.points.forEach((p, pi) => {
             const ps = sel && pi === this._selPt;
             if (isDl) {
-              const sc = ps ? selCol : stroke;
-              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>
-                <circle cx="${p[0]}" cy="${p[1]}" r="${rr}" fill="#D3D1C7" stroke="${sc}" stroke-width="${sel ? 0.035 : 0.02}"/><circle cx="${p[0]}" cy="${p[1]}" r="${rr * 0.58}" fill="${lightFill}" stroke="#888780" stroke-width="0.015"/>
-                <path d="M${p[0] - rr * 1.5} ${p[1]}h${rr * 0.5}M${p[0] + rr}${" "}${p[1]}h${rr * 0.5}M${p[0]} ${p[1] - rr * 1.5}v${rr * 0.5}M${p[0]} ${p[1] + rr}v${rr * 0.5}" stroke="#888780" stroke-width="0.02" stroke-linecap="round" pointer-events="none"/></g>`;
+              const sc = ps ? selCol : stroke, gid = `dlg${i}`;
+              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><defs><radialGradient id="${gid}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="${lit ? "#FAEEDA" : "#E6E3D8"}"/><stop offset=".75" stop-color="${lit ? "#FAC775" : "#A3A196"}"/><stop offset="1" stop-color="${lit ? "#EF9F27" : "#6f6d66"}"/></radialGradient></defs>
+                <circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>
+                <circle cx="${p[0]}" cy="${p[1]}" r="${rr}" fill="url(#${gid})" stroke="${sc}" stroke-width="${sel ? 0.035 : 0.02}"/></g>`;
               if (ps) g += `<rect data-i="${i}" data-p="${pi}" data-h="dl" x="${p[0] + rr * 0.7 - 0.05}" y="${p[1] + rr * 0.7 - 0.05}" width=".1" height=".1" fill="${selCol}" style="cursor:nwse-resize"><title>Drag to resize</title></rect>`;
               return;
             }
