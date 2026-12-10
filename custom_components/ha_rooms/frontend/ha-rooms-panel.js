@@ -18,7 +18,7 @@
     floor_lamp: { label: "Floor lamp", icon: "mdi:floor-lamp", light: true, fields: [...AT, ["h", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], h: 1.55 }) },
     table_lamp: { label: "Table lamp", icon: "mdi:lamp", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.75] }) },
     ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
-    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"]], make: (W, D) => ({ points: [[r2(W * 0.3), r2(D * 0.3)], [r2(W * 0.7), r2(D * 0.3)], [r2(W * 0.3), r2(D * 0.7)], [r2(W * 0.7), r2(D * 0.7)]] }) },
+    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
     panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
     glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
@@ -463,10 +463,8 @@
           it.points.forEach((p, pi) => {
             const ps = sel && pi === this._selPt;
             if (isDl) {
-              const sc = ps ? selCol : stroke, gid = `dlg${i}`;
-              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><defs><radialGradient id="${gid}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="${lit ? "#FAEEDA" : "#E6E3D8"}"/><stop offset=".75" stop-color="${lit ? "#FAC775" : "#A3A196"}"/><stop offset="1" stop-color="${lit ? "#EF9F27" : "#6f6d66"}"/></radialGradient></defs>
-                <circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>
-                <circle cx="${p[0]}" cy="${p[1]}" r="${rr}" fill="url(#${gid})" stroke="${sc}" stroke-width="${sel ? 0.035 : 0.02}"/></g>`;
+              const sc = ps ? selCol : stroke;
+              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>${ps ? `<circle cx="${p[0]}" cy="${p[1]}" r="${rr * 1.5}" fill="none" stroke="${sc}" stroke-width="0.03" stroke-dasharray=".06 .05"/>` : ""}${this.HR.bulb(Number(p[0]), Number(p[1]), rr * 3.2, `dlb${i}x${pi}`, lit)}</g>`;
               if (ps) g += `<rect data-i="${i}" data-p="${pi}" data-h="dl" x="${p[0] + rr * 0.7 - 0.05}" y="${p[1] + rr * 0.7 - 0.05}" width=".1" height=".1" fill="${selCol}" style="cursor:nwse-resize"><title>Drag to resize</title></rect>`;
               return;
             }

@@ -95,6 +95,15 @@
     return { c: rgb, pal: null, sat: temp || !mx ? 0 : (mx - mn) / mx, effect: false };
   };
 
+  HR.bulb = (x, y, k, id, on) => {
+      const glass = "M-0.1 0.22C-0.1 0.12-0.32 0.05-0.32-0.18A0.32 0.32 0 0 1 0.32-0.18C0.32 0.05 0.1 0.12 0.1 0.22Z";
+      const t = (v) => v.toFixed(2);
+      return `<defs><radialGradient id="${id}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${on ? "#FFFBEA" : "#DAD8D0"}"/><stop offset="1" stop-color="${on ? "#E4DDBF" : "#8D8B84"}"/></radialGradient>
+        <linearGradient id="${id}b" x1="0" x2="1"><stop offset="0" stop-color="#55534E"/><stop offset=".4" stop-color="#CFCDC4"/><stop offset="1" stop-color="#55534E"/></linearGradient></defs>
+        <g transform="translate(${t(x)} ${t(y)}) scale(${t(k)})"><path d="${glass}" fill="url(#${id})" stroke="#5F5E5A" stroke-width="0.035" stroke-linejoin="round"/>
+        <path d="M-0.15-0.22C-0.2-0.05-0.1 0.03-0.05 0.1" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="0.04" stroke-linecap="round"/>
+        <rect x="-0.11" y="0.235" width="0.22" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.1" y="0.315" width="0.2" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.08" y="0.395" width="0.16" height="0.06" rx="0.03" fill="url(#${id}b)"/><path d="M-0.04 0.465h0.08l-0.04 0.05Z" fill="#55534E"/></g>`;
+    };
   HR.LIGHT_TYPES = ["glow", "panel", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
 
   // ---------- Renderer ----------
@@ -679,12 +688,11 @@
             <path d="M${t[0] - 7} ${t[1]} L${top[0] - 4} ${top[1]} L${Number(top[0]) + 4} ${top[1]} L${Number(t[0]) + 7} ${t[1]} Z" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "downlights": {
-          // Each fitting is a small shaded globe, so it reads as a 3D bulb whichever way the room is turned.
-          const dg = `${clipId}dg${items.indexOf(it)}`, lo = on ? "#FAEEDA" : "#C9C6BB", mid = on ? "#FAC775" : "#A3A196", hi = on ? c : "#6f6d66";
-          let inner = `<defs><radialGradient id="${dg}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="${lo}"/><stop offset=".75" stop-color="${mid}"/><stop offset="1" stop-color="${hi}"/></radialGradient></defs>`;
-          (it.points || []).forEach((p) => {
-            const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it), r = 5 * z1;
-            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="${9 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="url(#${dg})" stroke="#5F5E5A" stroke-width=".4"/>`;
+          // Each fitting is a small grey, shaded light bulb standing upright.
+          let inner = "";
+          (it.points || []).forEach((p, pi) => {
+            const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it);
+            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${Number(q[1]) - 2 * z1}" r="${11 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]), 13 * z1, `${clipId}dg${items.indexOf(it)}x${pi}`, on)}`;
           });
           return wrap(inner);
         }
