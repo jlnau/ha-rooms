@@ -319,9 +319,17 @@
       return gradIds[col];
     };
     const f1 = (n) => Number(n).toFixed(1);
+    // Coloured lights tint the room harder than plain warm white ones do.
+    let gm = 1;
+    const tintOf = (e) => {
+      const t = st(e), rgb = t && t.attributes && t.attributes.rgb_color;
+      if (!rgb || (t.attributes.color_mode && /color_temp/.test(t.attributes.color_mode))) return 1;
+      const mx = Math.max(...rgb), mn = Math.min(...rgb);
+      return mx ? 1 + 2.6 * ((mx - mn) / mx) : 1;
+    };
     const blob = (cx, cy, rx, ry, k, col, glow) => {
       holes += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gid}h)" opacity="${k.toFixed(2)}"/>`;
-      glows += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gradOf(col)})" opacity="${(k * glow).toFixed(2)}"/>`;
+      glows += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gradOf(col)})" opacity="${Math.min(1, k * glow * gm).toFixed(2)}"/>`;
     };
     // A pool of light on the floor (or a surface at height z): a circle of radius R metres in plan.
     const pool = (x, y, z, R, k, col, glow = 0.25) => { const q = P(x, y, z); blob(q[0], q[1], R * s * 1.2247, R * s * 0.7071, k, col, glow); };
@@ -331,17 +339,18 @@
     const blurLine = (a, b, w, k, col, glow) => {
       const A = P(...a), B = P(...b);
       holes += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="#000" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
-      glows += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${col}" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${(k * glow).toFixed(2)}" filter="url(#${gid}f)"/>`;
+      glows += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${col}" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)"/>`;
     };
     const blurWall = (it, pad, k, col, glow) => {
       const pts = [wallPt(it.side, it.from - pad, it.z[0] - pad, 0.01), wallPt(it.side, it.to + pad, it.z[0] - pad, 0.01), wallPt(it.side, it.to + pad, it.z[1] + pad, 0.01), wallPt(it.side, it.from - pad, it.z[1] + pad, 0.01)];
       holes += `<polygon points="${ps(pts)}" fill="#000" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
-      glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${(k * glow).toFixed(2)}" filter="url(#${gid}f)"/>`;
+      glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)"/>`;
     };
     const roomMid = P(W / 2, D / 2, H * 0.45), roomW = (U + V) * 0.866 * s, roomH = H * s + (U + V) * 0.5 * s;
     items.forEach((it) => {
       if (!it.entity || !isOn(it.entity)) return;
       const col = colOf(it.entity), k = bright(it.entity);
+      gm = tintOf(it.entity);
       switch (it.type) {
         case "ceiling": {
           // A ceiling light brightens the whole room, most of all around the fitting.
