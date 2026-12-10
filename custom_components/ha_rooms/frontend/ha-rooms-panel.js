@@ -18,7 +18,7 @@
     floor_lamp: { label: "Floor lamp", icon: "mdi:floor-lamp", light: true, fields: [...AT, ["h", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], h: 1.55 }) },
     table_lamp: { label: "Table lamp", icon: "mdi:lamp", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.75] }) },
     ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
-    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [], make: (W, D) => ({ points: [[r2(W * 0.3), r2(D * 0.3)], [r2(W * 0.7), r2(D * 0.3)], [r2(W * 0.3), r2(D * 0.7)], [r2(W * 0.7), r2(D * 0.7)]] }) },
+    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"]], make: (W, D) => ({ points: [[r2(W * 0.3), r2(D * 0.3)], [r2(W * 0.7), r2(D * 0.3)], [r2(W * 0.3), r2(D * 0.7)], [r2(W * 0.7), r2(D * 0.7)]] }) },
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
     panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
     glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
@@ -363,6 +363,7 @@
         if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "mount") return `<label class="f">How it is fitted<select data-item="${path}">${[["", "Free (as placed)"], ["wall", "Wall mounted"], ["floor", "On the floor"], ["under", "Under furniture (hidden)"]].map(([k, n]) => `<option value="${k}" ${(v || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "color") return `<label class="f">${label}<input type="color" data-item="${path}" value="${v || "#888780"}"></label>`;
+        if (kind === "plain") return `<label class="f">${label}<input type="number" step="0.1" data-item="${path}" value="${v == null ? "" : v}"></label>`;
         return `<label class="f">${label} (m)<input type="number" step="0.05" data-item="${path}" value="${v == null ? "" : v}"></label>`;
       }).join("");
       const pts = cat.points ? `<div class="lbl">Positions (from west wall, from north wall)</div>${(it.points || []).map((p, i) => `<div class="row">
@@ -458,8 +459,17 @@
           g += `<g data-i="${i}"><title>${label}</title><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="transparent" stroke-width=".3"/><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${sel ? selCol : col}" stroke-width=".1" stroke-linecap="round"/>
             ${sel ? `<text x="${(A[0] + B[0]) / 2 + (it.side === "w" ? 0.12 : it.side === "e" ? -0.12 : 0)}" y="${(A[1] + B[1]) / 2 + (it.side === "n" ? 0.2 : it.side === "s" ? -0.14 : 0)}" font-size=".14" text-anchor="${it.side === "w" ? "start" : it.side === "e" ? "end" : "middle"}" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
         } else if (it.points) {
+          const isDl = it.type === "downlights", rr = 0.13 * (Math.max(0.4, Math.min(5, Number(it.size) || 1)));
           it.points.forEach((p, pi) => {
             const ps = sel && pi === this._selPt;
+            if (isDl) {
+              const sc = ps ? selCol : stroke;
+              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>
+                <circle cx="${p[0]}" cy="${p[1]}" r="${rr}" fill="#D3D1C7" stroke="${sc}" stroke-width="${sel ? 0.035 : 0.02}"/><circle cx="${p[0]}" cy="${p[1]}" r="${rr * 0.58}" fill="${lightFill}" stroke="#888780" stroke-width="0.015"/>
+                <path d="M${p[0] - rr * 1.5} ${p[1]}h${rr * 0.5}M${p[0] + rr}${" "}${p[1]}h${rr * 0.5}M${p[0]} ${p[1] - rr * 1.5}v${rr * 0.5}M${p[0]} ${p[1] + rr}v${rr * 0.5}" stroke="#888780" stroke-width="0.02" stroke-linecap="round" pointer-events="none"/></g>`;
+              if (ps) g += `<rect data-i="${i}" data-p="${pi}" data-h="dl" x="${p[0] + rr * 0.7 - 0.05}" y="${p[1] + rr * 0.7 - 0.05}" width=".1" height=".1" fill="${selCol}" style="cursor:nwse-resize"><title>Drag to resize</title></rect>`;
+              return;
+            }
             g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r=".22" fill="transparent"/><circle cx="${p[0]}" cy="${p[1]}" r=".11" fill="${lightFill}" stroke="${ps ? selCol : stroke}" stroke-width="${sel ? 0.04 : 0.02}"/>${it.type === "pendant" ? `<circle cx="${p[0]}" cy="${p[1]}" r=".04" fill="#5F5E5A"/>` : ""}</g>`;
           });
           const p0 = it.points[0];
@@ -565,6 +575,9 @@
         const t = side === "n" || side === "s" ? p[0] : p[1];
         const from = r2(clamp(snap(t - L / 2), 0, len - L));
         it.side = side; it.from = from; it.to = r2(from + L);
+      } else if (o.points && d.pi != null && d.h === "dl") {
+        const c = o.points[d.pi];
+        it.size = Math.round(clamp(Math.hypot(p[0] - c[0], p[1] - c[1]) / 0.092, 0.4, 5) * 10) / 10;
       } else if (o.points && d.pi != null) {
         it.points[d.pi] = [r2(clamp(snap(p[0]), 0, W)), r2(clamp(snap(p[1]), 0, D))];
       } else if (o.from && o.to && Array.isArray(o.from)) {

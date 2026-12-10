@@ -299,6 +299,9 @@
     };
     // An LED strip can be mounted "wall", "floor" or "under" furniture. Floor and under strips lie on the floor.
     const stripEnds = (it) => (it.mount === "floor" || it.mount === "under" ? [[it.from[0], it.from[1], 0.03], [it.to[0], it.to[1], 0.03]] : [it.from, it.to]);
+    // Downlights: "size" scales the fitting, "h" is how high it sits (default: the ceiling).
+    const dlSize = (it) => Math.max(0.4, Math.min(5, Number(it.size) || 1));
+    const dlZ = (it) => (it.h != null && it.h !== "" && isFinite(Number(it.h)) ? Math.max(0, Math.min(H, Number(it.h))) : H - 0.02);
     const underItems = items.filter((it) => it.type === "strip" && it.mount === "under");
     const order = (it) => {
       if (it.type === "downlights" || it.type === "pendant" || it.type === "ceiling") return 1000;
@@ -463,7 +466,7 @@
             const lr = litRect(it);
             if (lr) {
               region(lr, Math.min(0.9, 0.2 * (it.points || []).length) * k + 0.1, col, 0.12);
-              (it.points || []).forEach((p) => orb(p[0], p[1], H - 0.02, 0.22, k, col, 0.6));
+              (it.points || []).forEach((p) => orb(p[0], p[1], dlZ(it), 0.22 * dlSize(it), k, col, 0.6));
               break;
             }
           }
@@ -472,7 +475,7 @@
           (it.points || []).forEach((p) => {
             pool(p[0], p[1], 0, 1.7, k * 0.7, col, 0.2);
             const m = P(p[0], p[1], H * 0.45); blob(m[0], m[1], 0.55 * s, H * 0.5 * s, k * 0.28, col, 0.12);
-            orb(p[0], p[1], H - 0.02, 0.22, k, col, 0.6);
+            orb(p[0], p[1], dlZ(it), 0.22 * dlSize(it), k, col, 0.6);
           });
           break;
         case "pendant":
@@ -678,8 +681,8 @@
         case "downlights": {
           let inner = "";
           (it.points || []).forEach((p) => {
-            const q = pt(p[0], p[1], H - 0.02);
-            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="10" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="7" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.45)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="4" ry="2.2" fill="${on ? "#FAEEDA" : dim("#888780")}" stroke="#5F5E5A" stroke-width=".5"/>`;
+            const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it);
+            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="${7 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.45)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="${4 * z1}" ry="${2.2 * z1}" fill="${on ? "#FAEEDA" : dim("#888780")}" stroke="#5F5E5A" stroke-width=".5"/>`;
           });
           return wrap(inner);
         }
