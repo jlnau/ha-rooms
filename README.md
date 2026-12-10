@@ -55,3 +55,7 @@ The room is nearly dark until lights are on. A ceiling light or bank of downligh
 ### Lit area for ceiling lights
 
 Select a ceiling light (or downlights) in the editor and press **Select area on plan**, then drag a box on the floor plan. That light then only brightens that part of the room (plus any back wall it touches). **Whole room** clears it. Stored as `lit: [x0, y0, x1, y1]` in metres.
+
+### LED strip mounting
+
+Each LED strip has a **Mounting** choice: free (as placed), wall mounted (washes the wall it is on), on the floor, or under furniture (hidden under the bed or cabinet, only its glow on the floor shows). Stored as `mount: "wall" | "floor" | "under"`.

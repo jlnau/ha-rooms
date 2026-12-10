@@ -297,6 +297,9 @@
       if (it.from) return it.from;
       return [0, 0];
     };
+    // An LED strip can be mounted "wall", "floor" or "under" furniture. Floor and under strips lie on the floor.
+    const stripEnds = (it) => (it.mount === "floor" || it.mount === "under" ? [[it.from[0], it.from[1], 0.03], [it.to[0], it.to[1], 0.03]] : [it.from, it.to]);
+    const underItems = items.filter((it) => it.type === "strip" && it.mount === "under");
     const order = (it) => {
       if (it.type === "downlights" || it.type === "pendant" || it.type === "ceiling") return 1000;
       if (it.x && it.y) return boxDepth(it) - 0.01 + (it.z ? it.z[0] * 0.001 : 0);
@@ -336,7 +339,7 @@
       }
       return 0;
     };
-    const list = items.filter((it) => it.type !== "rug").map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it) })).concat(leaves);
+    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it) })).concat(leaves);
     const last = list.filter((x) => !x.fp).sort((a, b) => a.d - b.d);
     const nodes = list.filter((x) => x.fp);
     const behind = nodes.map(() => new Set());
@@ -344,6 +347,7 @@
       const c = compare(nodes[i], nodes[j]);
       if (c < 0) behind[j].add(i); else if (c > 0) behind[i].add(j);
     }
+    underItems.forEach((it) => { o += drawItem(it); });
     const done = new Array(nodes.length).fill(false);
     for (let k = 0; k < nodes.length; k++) {
       let pick = -1;
@@ -518,9 +522,27 @@
           break;
         }
         case "strip": {
-          const a = it.from, b = it.to;
-          blurLine(a, b, 1.1 * s, k * 0.9, col, 0.45);
-          for (const t of [0.15, 0.5, 0.85]) pool(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0, 0.8, k * 0.3, col, 0.12);
+          const [a, b] = stripEnds(it), len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(3, Math.ceil(len / 0.5));
+          const at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          if (it.mount === "under") {
+            // Tucked under furniture: only a glow on the floor around it.
+            blurLine(a, b, 0.9 * s, k * 0.8, col, 0.4);
+            for (let i = 0; i <= n; i++) { const q = at(i / n); pool(q[0], q[1], 0, 0.9, k * 0.4, col, 0.14); }
+          } else if (it.mount === "floor") {
+            blurLine(a, b, 0.8 * s, k * 0.9, col, 0.45);
+            for (let i = 0; i <= n; i++) { const q = at(i / n); pool(q[0], q[1], 0, 1.0, k * 0.35, col, 0.14); }
+          } else if (it.mount === "wall") {
+            // On a wall: washes the wall it is fixed to, and the floor beneath.
+            const m = at(0.5), z = (a[2] + b[2]) / 2;
+            const side = [["n", m[1]], ["s", D - m[1]], ["w", m[0]], ["e", W - m[0]]].sort((p, q) => p[1] - q[1])[0][0];
+            const along = side === "n" || side === "s" ? [a[0], b[0]] : [a[1], b[1]];
+            if (backSides.includes(side)) blurWall({ side, from: Math.min(...along), to: Math.max(...along), z: [Math.max(0, z - 0.6), Math.min(H, z + 0.6)] }, 0.2, k * 0.8, col, 0.3);
+            blurLine(a, b, 0.6 * s, k * 0.6, col, 0.35);
+            for (let i = 0; i <= n; i++) { const q = at(i / n); pool(q[0], q[1], 0, 0.8, k * 0.25, col, 0.1); }
+          } else {
+            blurLine(a, b, 1.1 * s, k * 0.9, col, 0.45);
+            for (const t of [0.15, 0.5, 0.85]) pool(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0, 0.8, k * 0.3, col, 0.12);
+          }
           break;
         }
       }
@@ -542,7 +564,7 @@
 
     // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
-      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !isOn(it.entity)).map(drawItem).join("");
+      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !isOn(it.entity) && it.mount !== "under").map(drawItem).join("");
     }
 
     function drawItem(it) {
@@ -651,7 +673,8 @@
           return wrap(`<circle cx="${a[0]}" cy="${a[1]}" r="9" fill="transparent"/><circle cx="${a[0]}" cy="${a[1]}" r="2.6" fill="${on ? "#FAEEDA" : dim("#5F5E5A")}" stroke="${on ? c : dim("#444441")}" stroke-width="1"/>`);
         }
         case "strip": {
-          const a = P(...it.from), b = P(...it.to);
+          const [f0, t0] = stripEnds(it);
+          const a = P(...f0), b = P(...t0);
           return wrap(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="14"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${on ? c : dim("#5F5E5A")}" stroke-width="2.2" stroke-linecap="round"/>`);
         }
         case "tetris": {

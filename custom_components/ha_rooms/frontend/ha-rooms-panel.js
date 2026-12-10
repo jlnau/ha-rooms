@@ -22,7 +22,7 @@
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
     panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
     glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
-    strip: { label: "LED strip", icon: "mdi:led-strip-variant", light: true, fields: [["from.0", "Start: from west"], ["from.1", "Start: from north"], ["from.2", "Start: height"], ["to.0", "End: from west"], ["to.1", "End: from north"], ["to.2", "End: height"]], make: (W) => ({ from: [0.2, 0.05, 2.4], to: [r2(W - 0.2), 0.05, 2.4] }) },
+    strip: { label: "LED strip", icon: "mdi:led-strip-variant", light: true, fields: [["from.0", "Start: from west"], ["from.1", "Start: from north"], ["from.2", "Start: height"], ["to.0", "End: from west"], ["to.1", "End: from north"], ["to.2", "End: height"], ["mount", "Mounting", "mount"]], make: (W) => ({ from: [0.2, 0.05, 2.4], to: [r2(W - 0.2), 0.05, 2.4] }) },
     spot: { label: "Spotlight", icon: "mdi:spotlight-beam", light: true, fields: [...AT, ["at.2", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 2.2] }) },
     projector: { label: "Star projector", icon: "mdi:star-four-points", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
     tetris: { label: "Block light", icon: "mdi:toy-brick", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.5] }) },
@@ -339,6 +339,7 @@
       const fieldHtml = (cat.fields || []).map(([path, label, kind]) => {
         const v = getPath(it, path);
         if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+        if (kind === "mount") return `<label class="f">How it is fitted<select data-item="${path}">${[["", "Free (as placed)"], ["wall", "Wall mounted"], ["floor", "On the floor"], ["under", "Under furniture (hidden)"]].map(([k, n]) => `<option value="${k}" ${(v || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "color") return `<label class="f">${label}<input type="color" data-item="${path}" value="${v || "#888780"}"></label>`;
         return `<label class="f">${label} (m)<input type="number" step="0.05" data-item="${path}" value="${v == null ? "" : v}"></label>`;
       }).join("");
