@@ -1,0 +1,15 @@
+{
+  "domain": "ha_rooms",
+  "name": "Rooms",
+  "after_dependencies": ["lovelace"],
+  "codeowners": ["@jlnau"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/jlnau/ha-rooms",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/jlnau/ha-rooms/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

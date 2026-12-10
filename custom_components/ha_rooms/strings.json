@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Rooms",
+        "description": "Adds a Rooms page to the sidebar, where you draw your rooms and place lights and furniture, and a Room cutaway card for your dashboards."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Rooms is already set up."
+    }
+  }
+}

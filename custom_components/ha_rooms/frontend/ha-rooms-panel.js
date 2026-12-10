@@ -1,0 +1,729 @@
+// Rooms sidebar panel: list of rooms, the room editor and "Add to dashboard".
+(function () {
+  if (customElements.get("ha-rooms-panel")) return;
+
+  const SIDES = { n: "North", e: "East", s: "South", w: "West" };
+  const SNAP = 0.05;
+  const snap = (v) => Math.round(v / SNAP) * SNAP;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "room";
+
+  // Item catalogue: what can be added, and which fields its properties show.
+  const XY = [["x.0", "West edge"], ["x.1", "East edge"], ["y.0", "North edge"], ["y.1", "South edge"]];
+  const AT = [["at.0", "From west wall"], ["at.1", "From north wall"]];
+  const WALL = [["side", "Wall", "side"], ["from", "Starts at"], ["to", "Ends at"], ["z.0", "Bottom height"], ["z.1", "Top height"]];
+  const CATALOGUE = {
+    floor_lamp: { label: "Floor lamp", icon: "mdi:floor-lamp", light: true, fields: [...AT, ["h", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], h: 1.55 }) },
+    table_lamp: { label: "Table lamp", icon: "mdi:lamp", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.75] }) },
+    ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [], make: (W, D) => ({ points: [[r2(W * 0.3), r2(D * 0.3)], [r2(W * 0.7), r2(D * 0.3)], [r2(W * 0.3), r2(D * 0.7)], [r2(W * 0.7), r2(D * 0.7)]] }) },
+    pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
+    panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
+    glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
+    strip: { label: "LED strip", icon: "mdi:led-strip-variant", light: true, fields: [["from.0", "Start: from west"], ["from.1", "Start: from north"], ["from.2", "Start: height"], ["to.0", "End: from west"], ["to.1", "End: from north"], ["to.2", "End: height"]], make: (W) => ({ from: [0.2, 0.05, 2.4], to: [r2(W - 0.2), 0.05, 2.4] }) },
+    spot: { label: "Spotlight", icon: "mdi:spotlight-beam", light: true, fields: [...AT, ["at.2", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 2.2] }) },
+    projector: { label: "Star projector", icon: "mdi:star-four-points", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    tetris: { label: "Block light", icon: "mdi:toy-brick", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.5] }) },
+    tree: { label: "Tree light", icon: "mdi:pine-tree", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.5] }) },
+    couch: { label: "Couch", icon: "mdi:sofa", xy: true, fields: [...XY, ["back", "Back against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1.1), r2(W / 2 + 1.1)], y: [r2(D / 2 - 0.45), r2(D / 2 + 0.45)], back: "n", color: "#888780" }) },
+    table: { label: "Table", icon: "mdi:table-furniture", xy: true, fields: [...XY, ["h", "Height"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.9), r2(W / 2 + 0.9)], y: [r2(D / 2 - 0.5), r2(D / 2 + 0.5)], h: 0.75, color: "#BA7517" }) },
+    bed: { label: "Bed", icon: "mdi:bed", xy: true, fields: [...XY, ["head", "Head against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.8), r2(W / 2 + 0.8)], y: [0.05, 2.1], head: "n", color: "#888780" }) },
+    box: { label: "Cupboard or bench", icon: "mdi:cupboard", xy: true, fields: [...XY, ["z.0", "Bottom height"], ["z.1", "Top height"], ["color", "Colour", "color"]], make: (W) => ({ x: [r2(W / 2 - 0.6), r2(W / 2 + 0.6)], y: [0, 0.6], z: [0, 0.9], color: "#D3D1C7" }) },
+    rug: { label: "Rug", icon: "mdi:rug", xy: true, fields: [...XY, ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1), r2(W / 2 + 1)], y: [r2(D / 2 - 0.7), r2(D / 2 + 0.7)], color: "#AFA9EC" }) },
+    plant: { label: "Plant", icon: "mdi:sprout", fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
+  };
+  const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
+  const FURN_KEYS = ["couch", "table", "bed", "box", "rug", "plant", "tv"];
+
+  const getPath = (o, p) => p.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
+  const setPath = (o, p, v) => {
+    const ks = p.split(".");
+    let a = o;
+    ks.slice(0, -1).forEach((k, i) => { if (a[k] == null) a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; });
+    a[ks[ks.length - 1]] = v;
+  };
+
+  class HaRoomsPanel extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._mode = "list";
+      this._sel = null;
+      this._selPt = null;
+      this._dialog = null;
+      this._onUpdate = () => { if (this._mode === "list") this._render(); else this._renderPreviewOnly(); };
+      this.shadowRoot.addEventListener("click", (e) => this._click(e));
+      this.shadowRoot.addEventListener("change", (e) => this._change(e));
+      this.shadowRoot.addEventListener("pointerdown", (e) => this._down(e));
+      this._move = (e) => this._dragMove(e);
+      this._up = (e) => this._dragEnd(e);
+    }
+    connectedCallback() { window.addEventListener("room-cutaway-updated", this._onUpdate); }
+    disconnectedCallback() { window.removeEventListener("room-cutaway-updated", this._onUpdate); }
+    set panel(p) { this._panel = p; }
+    set narrow(n) { this._narrow = n; const m = this.shadowRoot.querySelector("ha-menu-button"); if (m) m.narrow = n; }
+    set route(r) { this._route = r; }
+    set hass(h) {
+      const first = !this._hass;
+      this._hass = h;
+      const m = this.shadowRoot.querySelector("ha-menu-button");
+      if (m) m.hass = h;
+      if (first) this._init();
+      else if (this._ready) this._statesChanged();
+    }
+
+    async _init() {
+      try {
+        const url = this._panel && this._panel.config && this._panel.config.card_url;
+        if (url && !(window.haRooms && window.haRooms.renderRoom)) await import(url);
+      } catch (err) { console.error("Rooms: could not load the card", err); }
+      this.HR = window.haRooms;
+      this.HR.ensure(this._hass);
+      this._ready = true;
+      this._render();
+      this._findLegacy();
+    }
+
+    async _findLegacy() {
+      try {
+        if (!(window.roomCutaway && window.roomCutaway.rooms)) {
+          const res = await this._hass.callWS({ type: "lovelace/resources" });
+          for (const r of res) {
+            if (typeof r.url === "string" && r.url.startsWith("data:") && decodeURIComponent(r.url).includes("window.roomCutaway = window.roomCutaway")) {
+              await import(r.url);
+            }
+          }
+        }
+      } catch (err) { /* no legacy rooms */ }
+      if (this._mode === "list") this._render();
+    }
+    _legacyRooms() {
+      const L = (window.roomCutaway && window.roomCutaway.rooms) || {};
+      const have = this.HR && this.HR.loaded ? this.HR.rooms : {};
+      return Object.keys(L).filter((k) => !have[k]).map((k) => [k, L[k]]);
+    }
+
+    _statesChanged() {
+      const sig = Object.values(this._hass.states).filter((s) => /^(light|switch)\./.test(s.entity_id) || s.entity_id === "sun.sun").map((s) => s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "")).join("|");
+      if (sig === this._sig) return;
+      this._sig = sig;
+      if (this._mode === "list") this._renderTiles(); else this._renderPreviewOnly();
+    }
+
+    _st(e) { return this._hass && e ? this._hass.states[e] : null; }
+
+    // ---------- Rendering ----------
+    _css() {
+      return `<style>
+        :host{display:block;height:100%;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif))}
+        .bar{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px;background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,#fff);position:sticky;top:0;z-index:2}
+        .bar .ttl{flex:1;font-size:20px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .bar button{color:inherit;background:transparent;border-color:rgba(255,255,255,.6)}
+        .bar button.pri{background:rgba(255,255,255,.95);color:var(--primary-color);border-color:transparent}
+        .wrap{padding:16px;max-width:1300px;margin:0 auto;box-sizing:border-box}
+        button{font:inherit;font-size:14px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);border-radius:8px;padding:6px 12px;cursor:pointer}
+        button.pri{background:var(--primary-color);border-color:var(--primary-color);color:var(--text-primary-color,#fff)}
+        button.danger{color:var(--error-color)}
+        button.icon{border:none;background:none;padding:6px;font-size:20px;line-height:1}
+        .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+        .tile{background:var(--card-background-color);border-radius:var(--ha-card-border-radius,12px);border:1px solid var(--divider-color);overflow:hidden;display:flex;flex-direction:column}
+        .tile svg{display:block;width:100%;height:auto}
+        .tile .meta{padding:8px 12px 0;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+        .tile .name{font-size:16px;font-weight:500}
+        .tile .sub{font-size:12px;color:var(--secondary-text-color)}
+        .tile .acts{display:flex;gap:8px;padding:10px 12px 12px;flex-wrap:wrap}
+        .new{display:flex;align-items:center;justify-content:center;min-height:200px;border-style:dashed;font-size:16px;color:var(--secondary-text-color);cursor:pointer;background:none}
+        .banner{background:var(--card-background-color);border:1px solid var(--primary-color);border-radius:12px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+        .banner span{flex:1;min-width:200px}
+        .ed{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+        .ed.narrow{grid-template-columns:minmax(0,1fr)}
+        .card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px;margin-bottom:16px}
+        .card h3{margin:0 0 10px;font-size:15px;font-weight:500}
+        .pal{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+        .pal button{font-size:13px;padding:5px 10px;display:flex;align-items:center;gap:4px}
+        .pal ha-icon{--mdc-icon-size:18px}
+        .lbl{font-size:12px;color:var(--secondary-text-color);margin:8px 0 4px}
+        .plan{display:block;width:100%;height:auto;touch-action:none;user-select:none;background:var(--secondary-background-color);border-radius:8px}
+        .plan [data-i]{cursor:grab}
+        .hint{font-size:12px;color:var(--secondary-text-color);margin-top:6px}
+        .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 10px}
+        .f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--secondary-text-color)}
+        .f.wide{grid-column:1/-1}
+        input,select{font:inherit;font-size:14px;color:var(--primary-text-color);background:var(--input-fill-color,var(--secondary-background-color));border:1px solid var(--divider-color);border-radius:6px;padding:6px 8px;min-width:0;box-sizing:border-box;width:100%}
+        input[type=color]{padding:2px;height:34px}
+        input[type=checkbox]{width:auto}
+        .row{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+        .row > *{flex:1;min-width:70px}
+        .row > button{flex:0 0 auto;min-width:0}
+        .ent{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
+        .prev svg{display:block;width:100%;height:auto}
+        .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+        .empty{color:var(--secondary-text-color);font-size:14px}
+        .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+        .dlg{background:var(--card-background-color);border-radius:16px;padding:20px;width:min(440px,100%);max-height:90vh;overflow:auto;box-sizing:border-box}
+        .dlg h2{margin:0 0 12px;font-size:18px;font-weight:500}
+        .dlg .f{margin-bottom:10px}
+        .err{color:var(--error-color);font-size:13px;margin:6px 0}
+        .ok{color:var(--success-color,#2e7d32);font-size:13px;margin:6px 0}
+        details summary{cursor:pointer;font-size:15px;font-weight:500;margin-bottom:8px}
+      </style>`;
+    }
+
+    _render() {
+      if (!this._ready) { this.shadowRoot.innerHTML = this._css() + `<div class="bar"><ha-menu-button></ha-menu-button><div class="ttl">Rooms</div></div><div class="wrap empty">Loading…</div>`; this._menu(); return; }
+      if (this._mode === "edit") return this._renderEditor();
+      const HR = this.HR;
+      const legacy = this._legacyRooms();
+      const notLoaded = !HR.loaded;
+      this.shadowRoot.innerHTML = this._css() + `
+        <div class="bar"><ha-menu-button></ha-menu-button><div class="ttl">Rooms</div><button data-a="new">+ New room</button></div>
+        <div class="wrap">
+          ${notLoaded ? `<div class="banner"><span>${HR.failed ? "The Rooms integration isn't answering. Check it's set up under Settings → Devices and services." : "Loading your rooms…"}</span></div>` : ""}
+          ${legacy.length && HR.loaded ? `<div class="banner"><span>Found ${legacy.length} room${legacy.length > 1 ? "s" : ""} from the earlier room card (${legacy.map(([, r]) => HR.esc(r.name)).join(", ")}).</span><button class="pri" data-a="import">Import</button></div>` : ""}
+          <div class="grid" id="tiles"></div>
+        </div>${this._dialogHtml()}`;
+      this._menu();
+      this._renderTiles();
+    }
+    _menu() { const m = this.shadowRoot.querySelector("ha-menu-button"); if (m) { m.hass = this._hass; m.narrow = this._narrow; } }
+
+    _renderTiles() {
+      const box = this.shadowRoot.getElementById("tiles");
+      if (!box) return;
+      const HR = this.HR, rooms = HR.getRooms();
+      const order = HR.loaded ? HR.getOrder() : [];
+      box.innerHTML = order.map((id) => {
+        const room = rooms[id];
+        let r;
+        try { r = HR.renderRoom(room, { st: (e) => this._st(e) }); } catch (err) { r = { svg: "", VW: 300, VH: 40, lights: [], onCount: 0 }; }
+        return `<div class="tile"><svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg>
+          <div class="meta"><span class="name">${HR.esc(room.name)}</span><span class="sub">${r.lights.length} light${r.lights.length === 1 ? "" : "s"} · ${room.size[0]} × ${room.size[1]} m</span></div>
+          <div class="acts"><button data-a="edit" data-id="${id}">Edit</button><button class="pri" data-a="add" data-id="${id}">Add to dashboard</button></div></div>`;
+      }).join("") + `<button class="tile new" data-a="new">+ New room</button>`;
+    }
+
+    // ---------- Editor ----------
+    _startEdit(id) {
+      const HR = this.HR;
+      if (id) {
+        this._edit = { id, isNew: false, room: clone(HR.getRooms()[id]) };
+      } else {
+        this._edit = { id: null, isNew: true, room: { name: "New room", size: [4, 4], height: 2.7, view: "nw", sides: { n: [[0, 4, "wall"]], e: [[0, 4, "wall"]], s: [[0, 4, "wall"]], w: [[0, 4, "wall"]] }, openings: [], items: [], extra: [] } };
+      }
+      const rm = this._edit.room;
+      rm.items = rm.items || []; rm.openings = rm.openings || []; rm.extra = rm.extra || []; rm.sides = rm.sides || {};
+      ["n", "e", "s", "w"].forEach((s) => { if (!rm.sides[s] || !rm.sides[s].length) rm.sides[s] = [[0, this._len(s), "wall"]]; });
+      this._dirty = false;
+      this._sel = null; this._selPt = null;
+      this._mode = "edit";
+      this._render();
+    }
+    _len(side) { const rm = this._edit.room; return side === "n" || side === "s" ? Number(rm.size[0]) : Number(rm.size[1]); }
+
+    _renderEditor() {
+      const HR = this.HR, rm = this._edit.room;
+      const narrow = this._narrow || this.clientWidth < 820;
+      this.shadowRoot.innerHTML = this._css() + `
+        <div class="bar"><button class="icon" data-a="back" title="Back to rooms">←</button><div class="ttl">${HR.esc(rm.name || "Room")}</div>
+          ${this._edit.isNew ? "" : `<button data-a="add" data-id="${this._edit.id}">Add to dashboard</button>`}<button class="pri" data-a="save">Save</button></div>
+        <div class="wrap"><div class="ed ${narrow ? "narrow" : ""}">
+          <div>
+            <div class="card"><h3>Add to the room</h3>
+              <div class="lbl">Lights</div><div class="pal">${LIGHT_KEYS.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>
+              <div class="lbl">Furniture and things</div><div class="pal">${FURN_KEYS.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>
+            </div>
+            <div class="card"><h3>Floor plan (north at the top)</h3><div id="plan"></div>
+              <div class="hint">Drag things to move them. Drag the small square on furniture to resize it. Tap something to edit it.</div></div>
+            <div class="card" id="props"></div>
+          </div>
+          <div>
+            <div class="card prev"><h3>Preview</h3><div id="prev"></div></div>
+            ${this._roomSettingsHtml()}
+            ${this._edit.isNew ? "" : `<div class="card"><button class="danger" data-a="delroom">Delete this room</button></div>`}
+          </div>
+        </div></div>${this._dialogHtml()}`;
+      this._datalist();
+      this._renderPlan();
+      this._renderPreviewOnly();
+      this._renderProps();
+    }
+
+    _datalist() {
+      if (this.shadowRoot.getElementById("ents")) return;
+      const dl = document.createElement("datalist");
+      dl.id = "ents";
+      dl.innerHTML = Object.values(this._hass.states).filter((s) => /^(light|switch)\./.test(s.entity_id))
+        .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
+        .map((s) => `<option value="${s.entity_id}">${this.HR.esc(s.attributes.friendly_name || "")}</option>`).join("");
+      this.shadowRoot.appendChild(dl);
+    }
+
+    _renderPreviewOnly() {
+      const el = this.shadowRoot.getElementById("prev");
+      if (!el || !this._edit) return;
+      let r;
+      try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e) }); } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
+      el.innerHTML = `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="hint">${r.onCount} of ${r.lights.length} lights on right now</div>`;
+    }
+
+    _roomSettingsHtml() {
+      const rm = this._edit.room, esc = this.HR.esc;
+      const areas = this._hass.areas ? Object.values(this._hass.areas) : [];
+      const sideRows = ["n", "e", "s", "w"].map((s) => `
+        <div class="lbl">${SIDES[s]} side (${this._len(s)} m long)</div>
+        ${rm.sides[s].map((seg, i) => `<div class="row">
+          <input type="number" step="0.05" data-room="seg" data-s="${s}" data-k="${i}.0" value="${seg[0]}" title="From">
+          <input type="number" step="0.05" data-room="seg" data-s="${s}" data-k="${i}.1" value="${seg[1]}" title="To">
+          <select data-room="seg" data-s="${s}" data-k="${i}.2"><option value="wall" ${seg[2] === "wall" ? "selected" : ""}>Wall</option><option value="open" ${seg[2] === "open" ? "selected" : ""}>Open</option></select>
+          <button data-a="delseg" data-s="${s}" data-k="${i}" title="Remove">✕</button></div>`).join("")}
+        <button data-a="addseg" data-s="${s}">+ Split this side</button>`).join("");
+      const openRows = rm.openings.map((op, i) => `<div class="row">
+          <select data-room="open" data-k="${i}.side">${Object.entries(SIDES).map(([k, v]) => `<option value="${k}" ${op.side === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+          <select data-room="open" data-k="${i}.kind">${[["window", "Window"], ["slider", "Sliding door"], ["door", "Door"], ["screen", "Screen"]].map(([k, v]) => `<option value="${k}" ${op.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+          <input type="number" step="0.05" data-room="open" data-k="${i}.from" value="${op.from}" title="Starts at">
+          <input type="number" step="0.05" data-room="open" data-k="${i}.to" value="${op.to}" title="Ends at">
+          <input type="number" step="0.05" data-room="open" data-k="${i}.sill" value="${op.sill || 0}" title="Bottom height">
+          <input type="number" step="0.05" data-room="open" data-k="${i}.head" value="${op.head || 2.1}" title="Top height">
+          <button data-a="delopen" data-k="${i}" title="Remove">✕</button></div>`).join("");
+      const extra = rm.extra.map((e, i) => `<div class="row"><span>${esc((this._st(e) && this._st(e).attributes.friendly_name) || e)} <span class="ent">${esc(e)}</span></span><button data-a="delextra" data-k="${i}">✕</button></div>`).join("");
+      return `<div class="card"><details open><summary>Room</summary>
+        <div class="fields">
+          <label class="f wide">Name<input data-room="name" value="${esc(rm.name)}"></label>
+          <label class="f">Width, west to east (m)<input type="number" step="0.05" min="0.5" data-room="size.0" value="${rm.size[0]}"></label>
+          <label class="f">Depth, north to south (m)<input type="number" step="0.05" min="0.5" data-room="size.1" value="${rm.size[1]}"></label>
+          <label class="f">Ceiling height (m)<input type="number" step="0.05" min="1.5" data-room="height" value="${rm.height || 2.7}"></label>
+          <label class="f">Viewing angle<select data-room="view">${Object.entries(this.HR.VIEWS).map(([k, v]) => `<option value="${k}" ${rm.view === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+          ${areas.length ? `<label class="f">Area<select data-room="area"><option value="">None</option>${areas.map((a) => `<option value="${a.area_id}" ${rm.area === a.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
+          <label class="f">Floor colour<input type="color" data-room="floor" value="${rm.floor || "#D3C3A5"}"></label>
+          <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="outdoor" ${rm.outdoor ? "checked" : ""}>Outdoor area</label>
+        </div></details></div>
+        <div class="card"><details><summary>Walls</summary><div class="hint">Each side is a wall unless you split it and mark part of it open, for example where it opens into the next room.</div>${sideRows}</details></div>
+        <div class="card"><details><summary>Windows and doors (${rm.openings.length})</summary><div class="hint">Side, type, starts at, ends at (metres along the side, from its west or north end), bottom height, top height.</div>${openRows}<button data-a="addopen">+ Add a window or door</button></details></div>
+        <div class="card"><details><summary>Other lights in the room (${rm.extra.length})</summary><div class="hint">Lights that aren't drawn show as buttons under the room.</div>${extra}
+          <div class="row"><input list="ents" id="newextra" placeholder="light.example"><button data-a="addextra">Add</button></div></details></div>`;
+    }
+
+    _renderProps() {
+      const el = this.shadowRoot.getElementById("props");
+      if (!el) return;
+      const rm = this._edit.room, esc = this.HR.esc;
+      const it = this._sel != null ? rm.items[this._sel] : null;
+      if (!it) {
+        el.innerHTML = `<h3>Things in this room (${rm.items.length})</h3>${rm.items.length ? rm.items.map((x, i) => `<div class="row"><span>${esc(x.name || (CATALOGUE[x.type] || {}).label || x.type)}${x.entity ? ` <span class="ent">${esc(x.entity)}</span>` : ""}</span><button data-a="sel" data-k="${i}">Edit</button></div>`).join("") : `<div class="empty">Nothing yet. Add lights and furniture above.</div>`}`;
+        return;
+      }
+      const cat = CATALOGUE[it.type] || { label: it.type, fields: [] };
+      const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
+      const fieldHtml = (cat.fields || []).map(([path, label, kind]) => {
+        const v = getPath(it, path);
+        if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+        if (kind === "color") return `<label class="f">${label}<input type="color" data-item="${path}" value="${v || "#888780"}"></label>`;
+        return `<label class="f">${label} (m)<input type="number" step="0.05" data-item="${path}" value="${v == null ? "" : v}"></label>`;
+      }).join("");
+      const pts = cat.points ? `<div class="lbl">Positions (from west wall, from north wall)</div>${(it.points || []).map((p, i) => `<div class="row">
+          <input type="number" step="0.05" data-item="points.${i}.0" value="${p[0]}"><input type="number" step="0.05" data-item="points.${i}.1" value="${p[1]}">
+          <button data-a="delpt" data-k="${i}" title="Remove">✕</button></div>`).join("")}<button data-a="addpt">+ Add another</button>` : "";
+      const st = it.entity && this._st(it.entity);
+      el.innerHTML = `<h3>${esc(cat.label)}</h3>
+        <div class="fields">
+          <label class="f wide">Name<input data-item="name" value="${esc(it.name || "")}" placeholder="${esc(cat.label)}"></label>
+          ${isLight ? `<label class="f wide">Light or switch<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
+          ${fieldHtml}
+        </div>${pts}
+        <div class="acts"><button data-a="desel">Done</button><button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
+    }
+    static lightTypes() { return LIGHT_KEYS; }
+    // Turn the earlier card's plain boxes into couch and table items, so they edit as one piece.
+    static upgrade(room) {
+      const items = room.items || [];
+      const seat = items.find((i) => i.type === "box" && /^couch$/i.test(i.name || ""));
+      const back = items.find((i) => i.type === "box" && /^couch back$/i.test(i.name || ""));
+      if (seat && back) {
+        const side = back.y[0] <= seat.y[0] + 0.01 && back.y[1] < seat.y[1] ? "n" : back.y[1] >= seat.y[1] - 0.01 && back.y[0] > seat.y[0] ? "s" : back.x[0] <= seat.x[0] + 0.01 ? "w" : "e";
+        items.splice(items.indexOf(back), 1);
+        items[items.indexOf(seat)] = { type: "couch", name: "Couch", x: seat.x, y: seat.y, back: side, color: seat.color || "#888780" };
+      }
+      const top = items.find((i) => i.type === "box" && /^table$/i.test(i.name || ""));
+      if (top) {
+        const legs = items.filter((i) => i.type === "box" && /^table leg$/i.test(i.name || ""));
+        legs.forEach((l) => items.splice(items.indexOf(l), 1));
+        items[items.indexOf(top)] = { type: "table", name: "Table", x: top.x, y: top.y, h: top.z ? top.z[1] : 0.75, color: top.color || "#BA7517" };
+      }
+      room.items = items;
+      return room;
+    }
+
+    // Plan view (top-down, metres)
+    _renderPlan() {
+      const el = this.shadowRoot.getElementById("plan");
+      if (!el) return;
+      const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]), m = 0.45;
+      const esc = this.HR.esc;
+      let g = `<rect x="0" y="0" width="${W}" height="${D}" fill="${rm.floor || "#D3C3A5"}" opacity=".55"/>`;
+      for (let x = 0.5; x < W; x += 0.5) g += `<line x1="${x}" y1="0" x2="${x}" y2="${D}" stroke="#888780" stroke-width=".008"/>`;
+      for (let y = 0.5; y < D; y += 0.5) g += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#888780" stroke-width=".008"/>`;
+      const sp = (s, t) => ({ n: [t, 0], s: [t, D], w: [0, t], e: [W, t] }[s]);
+      ["n", "e", "s", "w"].forEach((s) => (rm.sides[s] || []).forEach(([a, b, k]) => {
+        const A = sp(s, a), B = sp(s, b);
+        g += k === "wall" ? `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#444441" stroke-width=".1" stroke-linecap="square"/>`
+          : `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#5F5E5A" stroke-width=".03" stroke-dasharray=".1 .08"/>`;
+      }));
+      rm.openings.forEach((op) => {
+        const A = sp(op.side, op.from), B = sp(op.side, op.to);
+        const col = op.kind === "door" ? "#BA7517" : op.kind === "screen" ? "#1D9E75" : "#378ADD";
+        g += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${col}" stroke-width=".1"/>`;
+      });
+      const selCol = "var(--primary-color)";
+      const order = rm.items.map((it, i) => [it, i]).sort((a, b) => this._planRank(a[0]) - this._planRank(b[0]));
+      order.forEach(([it, i]) => {
+        const sel = i === this._sel;
+        const stroke = sel ? selCol : "#5F5E5A", sw = sel ? 0.05 : 0.02;
+        const cat = CATALOGUE[it.type] || {};
+        const lit = it.entity && this._st(it.entity) && this._st(it.entity).state === "on";
+        const lightFill = lit ? "#FAC775" : "#F1EFE8";
+        const label = esc(it.name || cat.label || it.type);
+        if (it.x && it.y) {
+          const x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y);
+          g += `<g data-i="${i}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${it.color || "#B4B2A9"}" fill-opacity="${it.type === "rug" ? 0.5 : 0.85}" stroke="${stroke}" stroke-width="${sw}"/>
+            <text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2}" font-size=".16" text-anchor="middle" dominant-baseline="middle" fill="#2C2C2A" pointer-events="none">${label}</text></g>`;
+          if (sel) g += `<rect data-i="${i}" data-h="se" x="${x1 - 0.09}" y="${y1 - 0.09}" width=".18" height=".18" fill="${selCol}" style="cursor:nwse-resize"/>`;
+        } else if (it.side && it.from != null) {
+          const off = 0.12;
+          const A = { n: [it.from, off], s: [it.from, D - off], w: [off, it.from], e: [W - off, it.from] }[it.side];
+          const B = { n: [it.to, off], s: [it.to, D - off], w: [off, it.to], e: [W - off, it.to] }[it.side];
+          const col = it.type === "tv" ? "#2C2C2A" : lit ? "#EF9F27" : "#B4B2A9";
+          g += `<g data-i="${i}"><title>${label}</title><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="transparent" stroke-width=".3"/><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${sel ? selCol : col}" stroke-width=".1" stroke-linecap="round"/>
+            ${sel ? `<text x="${(A[0] + B[0]) / 2 + (it.side === "w" ? 0.12 : it.side === "e" ? -0.12 : 0)}" y="${(A[1] + B[1]) / 2 + (it.side === "n" ? 0.2 : it.side === "s" ? -0.14 : 0)}" font-size=".14" text-anchor="${it.side === "w" ? "start" : it.side === "e" ? "end" : "middle"}" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
+        } else if (it.points) {
+          it.points.forEach((p, pi) => {
+            const ps = sel && pi === this._selPt;
+            g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r=".22" fill="transparent"/><circle cx="${p[0]}" cy="${p[1]}" r=".11" fill="${lightFill}" stroke="${ps ? selCol : stroke}" stroke-width="${sel ? 0.04 : 0.02}"/>${it.type === "pendant" ? `<circle cx="${p[0]}" cy="${p[1]}" r=".04" fill="#5F5E5A"/>` : ""}</g>`;
+          });
+          const p0 = it.points[0];
+          if (p0 && sel) g += `<text x="${p0[0]}" y="${p0[1] - 0.18}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>`;
+        } else if (it.from && it.to) {
+          g += `<g data-i="${i}"><line x1="${it.from[0]}" y1="${it.from[1]}" x2="${it.to[0]}" y2="${it.to[1]}" stroke="transparent" stroke-width=".3"/><line x1="${it.from[0]}" y1="${it.from[1]}" x2="${it.to[0]}" y2="${it.to[1]}" stroke="${sel ? selCol : lit ? "#EF9F27" : "#888780"}" stroke-width=".06" stroke-linecap="round"/></g>`;
+          if (sel) g += `<text x="${(it.from[0] + it.to[0]) / 2}" y="${(it.from[1] + it.to[1]) / 2 + 0.2}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>`;
+        } else if (it.at) {
+          const isPlant = it.type === "plant";
+          g += `<g data-i="${i}"><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".25" fill="transparent"/><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".16" fill="${isPlant ? "#97C459" : lightFill}" stroke="${stroke}" stroke-width="${sw}"/><title>${label}</title>
+            ${sel ? `<text x="${it.at[0]}" y="${it.at[1] + 0.32}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
+        }
+      });
+      g += `<text x="${W / 2}" y="${-0.2}" font-size=".16" text-anchor="middle" fill="var(--secondary-text-color)">North · ${W} m</text>`;
+      g += `<text x="${-0.2}" y="${D / 2}" font-size=".16" text-anchor="middle" fill="var(--secondary-text-color)" transform="rotate(-90 ${-0.2} ${D / 2})">${D} m</text>`;
+      el.innerHTML = `<svg class="plan" id="plansvg" viewBox="${-m} ${-m} ${W + 2 * m} ${D + 2 * m}">${g}</svg>`;
+    }
+    _planRank(it) {
+      if (it.type === "rug") return 0;
+      if (it.x && it.y) return 1;
+      if (it.side) return 2;
+      return 3;
+    }
+
+    // ---------- Dragging on the plan ----------
+    _toRoom(e) {
+      const svg = this.shadowRoot.getElementById("plansvg");
+      if (!svg) return null;
+      const p = svg.createSVGPoint();
+      p.x = e.clientX; p.y = e.clientY;
+      const q = p.matrixTransform(svg.getScreenCTM().inverse());
+      return [q.x, q.y];
+    }
+    _down(e) {
+      if (this._mode !== "edit") return;
+      const t = e.target.closest && e.target.closest("[data-i]");
+      if (!t || !this.shadowRoot.getElementById("plansvg").contains(t)) return;
+      e.preventDefault();
+      const i = Number(t.dataset.i);
+      const p = this._toRoom(e);
+      if (!p) return;
+      const changedSel = this._sel !== i;
+      this._sel = i;
+      this._selPt = t.dataset.p != null ? Number(t.dataset.p) : null;
+      this._drag = { i, h: t.dataset.h || null, pi: this._selPt, start: p, orig: clone(this._edit.room.items[i]), moved: false };
+      window.addEventListener("pointermove", this._move);
+      window.addEventListener("pointerup", this._up);
+      window.addEventListener("pointercancel", this._up);
+      this._renderPlan();
+      if (changedSel) this._renderProps();
+    }
+    _dragMove(e) {
+      const d = this._drag;
+      if (!d) return;
+      const p = this._toRoom(e);
+      if (!p) return;
+      const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]);
+      const dx = p[0] - d.start[0], dy = p[1] - d.start[1];
+      if (!d.moved && Math.hypot(dx, dy) < 0.04) return;
+      d.moved = true;
+      const o = d.orig, it = rm.items[d.i];
+      if (o.x && o.y) {
+        if (d.h === "se") {
+          const x0 = Math.min(...o.x), y0 = Math.min(...o.y);
+          it.x = [x0, r2(clamp(snap(p[0]), x0 + 0.1, W))];
+          it.y = [y0, r2(clamp(snap(p[1]), y0 + 0.1, D))];
+        } else {
+          const x0 = Math.min(...o.x), x1 = Math.max(...o.x), y0 = Math.min(...o.y), y1 = Math.max(...o.y);
+          const ddx = clamp(snap(dx), -x0, W - x1), ddy = clamp(snap(dy), -y0, D - y1);
+          it.x = [r2(x0 + ddx), r2(x1 + ddx)];
+          it.y = [r2(y0 + ddy), r2(y1 + ddy)];
+        }
+      } else if (o.side && o.from != null) {
+        const dist = { n: p[1], s: D - p[1], w: p[0], e: W - p[0] };
+        const side = Object.keys(dist).reduce((a, b) => (dist[a] <= dist[b] ? a : b));
+        const len = side === "n" || side === "s" ? W : D;
+        const L = Math.min(Math.abs(o.to - o.from), len);
+        const t = side === "n" || side === "s" ? p[0] : p[1];
+        const from = r2(clamp(snap(t - L / 2), 0, len - L));
+        it.side = side; it.from = from; it.to = r2(from + L);
+      } else if (o.points && d.pi != null) {
+        it.points[d.pi] = [r2(clamp(snap(p[0]), 0, W)), r2(clamp(snap(p[1]), 0, D))];
+      } else if (o.from && o.to && Array.isArray(o.from)) {
+        const minx = Math.min(o.from[0], o.to[0]), maxx = Math.max(o.from[0], o.to[0]), miny = Math.min(o.from[1], o.to[1]), maxy = Math.max(o.from[1], o.to[1]);
+        const ddx = clamp(snap(dx), -minx, W - maxx), ddy = clamp(snap(dy), -miny, D - maxy);
+        it.from = [r2(o.from[0] + ddx), r2(o.from[1] + ddy), o.from[2]];
+        it.to = [r2(o.to[0] + ddx), r2(o.to[1] + ddy), o.to[2]];
+      } else if (o.at) {
+        it.at = [r2(clamp(snap(p[0]), 0, W)), r2(clamp(snap(p[1]), 0, D))].concat(o.at.length > 2 ? [o.at[2]] : []);
+      }
+      this._dirty = true;
+      this._renderPlan();
+      this._renderPreviewOnly();
+    }
+    _dragEnd() {
+      window.removeEventListener("pointermove", this._move);
+      window.removeEventListener("pointerup", this._up);
+      window.removeEventListener("pointercancel", this._up);
+      if (this._drag) { this._drag = null; this._renderProps(); }
+    }
+
+    // ---------- Events ----------
+    _click(e) {
+      const b = e.target.closest && e.target.closest("[data-a]");
+      if (!b) return;
+      const a = b.dataset.a, rm = this._edit && this._edit.room;
+      switch (a) {
+        case "new": return this._startEdit(null);
+        case "edit": return this._startEdit(b.dataset.id);
+        case "add": return this._openAdd(b.dataset.id);
+        case "import": return this._import();
+        case "back":
+          if (this._dirty && !confirm("Leave without saving your changes?")) return;
+          this._mode = "list"; this._edit = null; return this._render();
+        case "save": return this._save();
+        case "delroom": return this._deleteRoom();
+        case "additem": {
+          const t = b.dataset.t, cat = CATALOGUE[t];
+          const it = { type: t, ...cat.make(Number(rm.size[0]), Number(rm.size[1])) };
+          rm.items.push(it);
+          this._sel = rm.items.length - 1; this._selPt = null; this._dirty = true;
+          this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
+          return;
+        }
+        case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); return this._renderProps();
+        case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
+        case "dup": {
+          const c = clone(rm.items[this._sel]);
+          const sh = (arr) => arr && arr.map((v, k) => (k < 2 ? r2(v + 0.2) : v));
+          if (c.x) { c.x = c.x.map((v) => r2(v + 0.2)); c.y = c.y.map((v) => r2(v + 0.2)); }
+          if (c.at) c.at = sh(c.at);
+          if (c.points) c.points = c.points.map(sh);
+          if (c.from && Array.isArray(c.from)) { c.from = sh(c.from); c.to = sh(c.to); }
+          rm.items.push(c); this._sel = rm.items.length - 1; this._dirty = true;
+          this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
+        }
+        case "delitem": rm.items.splice(this._sel, 1); this._sel = null; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
+        case "addpt": { const it = rm.items[this._sel]; const W = Number(rm.size[0]), D = Number(rm.size[1]); it.points.push([r2(W / 2), r2(D / 2)]); this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
+        case "delpt": { const it = rm.items[this._sel]; if (it.points.length > 1) it.points.splice(Number(b.dataset.k), 1); this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
+        case "addseg": {
+          const s = b.dataset.s, segs = rm.sides[s], last = segs[segs.length - 1];
+          const mid = r2((last[0] + last[1]) / 2);
+          segs.splice(segs.length - 1, 1, [last[0], mid, last[2]], [mid, last[1], last[2] === "wall" ? "open" : "wall"]);
+          this._dirty = true; return this._renderEditor();
+        }
+        case "delseg": {
+          const s = b.dataset.s, k = Number(b.dataset.k), segs = rm.sides[s];
+          if (segs.length <= 1) { segs[0] = [0, this._len(s), segs[0][2] === "wall" ? "open" : "wall"]; }
+          else { const gone = segs.splice(k, 1)[0]; if (k > 0) segs[k - 1][1] = gone[1]; else segs[0][0] = gone[0]; }
+          this._dirty = true; return this._renderEditor();
+        }
+        case "addopen": rm.openings.push({ side: "n", from: 0.5, to: Math.min(1.7, this._len("n")), sill: 0.9, head: 2.1, kind: "window" }); this._dirty = true; return this._renderEditor();
+        case "delopen": rm.openings.splice(Number(b.dataset.k), 1); this._dirty = true; return this._renderEditor();
+        case "addextra": {
+          const v = (this.shadowRoot.getElementById("newextra").value || "").trim();
+          if (v && !rm.extra.includes(v)) { rm.extra.push(v); this._dirty = true; this._renderEditor(); }
+          return;
+        }
+        case "delextra": rm.extra.splice(Number(b.dataset.k), 1); this._dirty = true; return this._renderEditor();
+        case "dlg-close": this._dialog = null; return this._renderDialog();
+        case "dlg-add": return this._doAdd();
+        case "dlg-open": { const u = this._dialog.openPath; this._dialog = null; this._renderDialog(); history.pushState(null, "", u); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); return; }
+      }
+    }
+
+    _change(e) {
+      const t = e.target;
+      if (t.dataset.dlg) return this._dlgChange(t);
+      if (!this._edit) return;
+      const rm = this._edit.room;
+      if (t.dataset.item != null && this._sel != null) {
+        const it = rm.items[this._sel];
+        let v = t.type === "number" ? (t.value === "" ? null : Number(t.value)) : t.value;
+        if (t.dataset.item === "entity" || t.dataset.item === "name") v = v.trim() || null;
+        if (v == null) { const ks = t.dataset.item.split("."); if (ks.length === 1) delete it[ks[0]]; } else setPath(it, t.dataset.item, v);
+        this._dirty = true;
+        this._renderPlan(); this._renderPreviewOnly();
+        if (t.dataset.item === "entity") this._renderProps();
+        return;
+      }
+      const r = t.dataset.room;
+      if (!r) return;
+      if (r === "seg") {
+        const [k, idx] = t.dataset.k.split(".").map(Number);
+        const segs = rm.sides[t.dataset.s];
+        segs[k][idx] = idx === 2 ? t.value : r2(clamp(Number(t.value), 0, this._len(t.dataset.s)));
+      } else if (r === "open") {
+        const [k, f] = t.dataset.k.split(".");
+        rm.openings[Number(k)][f] = t.tagName === "SELECT" ? t.value : Number(t.value);
+      } else if (r === "outdoor") {
+        rm.outdoor = t.checked || undefined;
+      } else if (r === "size.0" || r === "size.1") {
+        const oldW = Number(rm.size[0]), oldD = Number(rm.size[1]);
+        setPath(rm, r, Math.max(0.5, r2(Number(t.value) || 0.5)));
+        const fix = (s, oldLen) => { const segs = rm.sides[s]; const last = segs[segs.length - 1]; if (Math.abs(last[1] - oldLen) < 0.01) last[1] = this._len(s); };
+        if (r === "size.0") { fix("n", oldW); fix("s", oldW); } else { fix("e", oldD); fix("w", oldD); }
+        this._dirty = true;
+        return this._renderEditor();
+      } else if (r === "height") {
+        rm.height = Number(t.value) || 2.7;
+      } else if (r === "area") {
+        if (t.value) rm.area = t.value; else delete rm.area;
+      } else {
+        rm[r] = t.value;
+      }
+      this._dirty = true;
+      if (r === "name") this.shadowRoot.querySelector(".bar .ttl").textContent = rm.name;
+      this._renderPlan(); this._renderPreviewOnly();
+    }
+
+    async _save() {
+      const rm = this._edit.room;
+      if (!rm.name || !rm.name.trim()) { this._toast("Give the room a name first"); return; }
+      let id = this._edit.id;
+      if (!id) {
+        const rooms = this.HR.getRooms();
+        id = slug(rm.name);
+        let n = 2;
+        while (rooms[id]) id = `${slug(rm.name)}_${n++}`;
+      }
+      const clean = clone(rm);
+      (clean.items || []).forEach((it) => { Object.keys(it).forEach((k) => { if (it[k] == null || k.startsWith("_")) delete it[k]; }); });
+      try {
+        await this._hass.callWS({ type: "ha_rooms/save", room_id: id, room: clean });
+        this._edit.id = id; this._edit.isNew = false; this._dirty = false;
+        this._toast(`Saved ${rm.name}`);
+        this._renderEditor();
+      } catch (err) { this._toast(`Couldn't save: ${err.message || err.code || err}`); }
+    }
+
+    async _deleteRoom() {
+      const rm = this._edit.room;
+      if (!confirm(`Delete ${rm.name}? Cards that show it will say the room is missing.`)) return;
+      try {
+        await this._hass.callWS({ type: "ha_rooms/delete", room_id: this._edit.id });
+        this._toast(`Deleted ${rm.name}`);
+        this._mode = "list"; this._edit = null; this._render();
+      } catch (err) { this._toast(`Couldn't delete: ${err.message || err}`); }
+    }
+
+    async _import() {
+      const list = this._legacyRooms();
+      try {
+        for (const [id, room] of list) await this._hass.callWS({ type: "ha_rooms/save", room_id: slug(id), room: HaRoomsPanel.upgrade(clone(room)) });
+        this._toast(`Imported ${list.length} room${list.length > 1 ? "s" : ""}`);
+      } catch (err) { this._toast(`Import failed: ${err.message || err}`); }
+    }
+
+    _toast(message) { this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true })); }
+
+    // ---------- Add to dashboard ----------
+    async _openAdd(roomId) {
+      this._dialog = { roomId, loading: true };
+      this._renderDialog();
+      try {
+        const list = await this._hass.callWS({ type: "lovelace/dashboards/list" });
+        const dashes = [{ url_path: "", title: "Overview (default)" }].concat(list.filter((d) => d.mode === "storage").map((d) => ({ url_path: d.url_path, title: d.title })));
+        Object.assign(this._dialog, { loading: false, dashes, dash: null, views: null });
+      } catch (err) { Object.assign(this._dialog, { loading: false, error: `Couldn't list dashboards: ${err.message || err}` }); }
+      this._renderDialog();
+    }
+    async _dlgChange(t) {
+      const d = this._dialog;
+      if (t.dataset.dlg === "dash") {
+        d.dash = t.value === "__none" ? null : t.value; d.config = null; d.error = null; d.view = null; d.section = "new"; d.done = false;
+        if (d.dash != null) {
+          try {
+            const cfg = await this._hass.callWS({ type: "lovelace/config", url_path: d.dash || null });
+            if (cfg.strategy) d.error = "This dashboard builds itself automatically. Open it, choose Edit, then Take control, and try again.";
+            else { d.config = cfg; d.view = 0; }
+          } catch (err) { d.error = d.dash ? `Couldn't open that dashboard: ${err.message || err}` : "The default dashboard builds itself automatically. Open it, choose Edit, then Take control, and try again."; }
+        }
+      } else if (t.dataset.dlg === "view") { d.view = Number(t.value); d.section = "new"; }
+      else if (t.dataset.dlg === "section") d.section = t.value;
+      this._renderDialog();
+    }
+    _dialogHtml() {
+      const d = this._dialog;
+      if (!d) return `<div id="dlg"></div>`;
+      const esc = this.HR.esc, room = this.HR.getRooms()[d.roomId] || { name: d.roomId };
+      let body = "";
+      if (d.loading) body = `<div class="empty">Loading dashboards…</div>`;
+      else if (d.done) body = `<div class="ok">Added ${esc(room.name)}.</div><div class="acts"><button class="pri" data-a="dlg-open">Open the dashboard</button><button data-a="dlg-close">Close</button></div>`;
+      else {
+        body = `<label class="f">Dashboard<select data-dlg="dash"><option value="__none">Choose…</option>${(d.dashes || []).map((x) => `<option value="${esc(x.url_path)}" ${d.dash === x.url_path ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>`;
+        if (d.config) {
+          const views = d.config.views || [];
+          body += `<label class="f">View<select data-dlg="view">${views.map((v, i) => `<option value="${i}" ${d.view === i ? "selected" : ""}>${esc(v.title || v.path || `View ${i + 1}`)}</option>`).join("")}</select></label>`;
+          const v = views[d.view];
+          if (v && (v.type === "sections" || v.sections)) {
+            const secs = (v.sections || []).map((s, i) => { const h = (s.cards || []).find((c) => c.type === "heading"); return [i, (h && h.heading) || s.title || `Section ${i + 1}`]; });
+            body += `<label class="f">Where<select data-dlg="section"><option value="new">In a new section at the end</option>${secs.map(([i, n]) => `<option value="${i}" ${String(d.section) === String(i) ? "selected" : ""}>At the bottom of “${esc(n)}”</option>`).join("")}</select></label>`;
+          } else if (v && v.type === "panel") body += `<div class="err">That view shows a single card. Pick another view.</div>`;
+        }
+        if (d.error) body += `<div class="err">${esc(d.error)}</div>`;
+        body += `<div class="acts"><button class="pri" data-a="dlg-add" ${d.config ? "" : "disabled"}>Add</button><button data-a="dlg-close">Cancel</button></div>`;
+      }
+      return `<div id="dlg"><div class="ov"><div class="dlg"><h2>Add ${esc(room.name)} to a dashboard</h2>${body}</div></div></div>`;
+    }
+    _renderDialog() {
+      const el = this.shadowRoot.getElementById("dlg");
+      if (el) el.outerHTML = this._dialogHtml(); else this._render();
+    }
+    async _doAdd() {
+      const d = this._dialog;
+      if (!d || !d.config) return;
+      const cfg = clone(d.config), v = cfg.views[d.view];
+      const card = { type: "custom:room-cutaway-card", room: d.roomId, grid_options: { columns: 12, rows: "auto" } };
+      if (v.type === "panel") { d.error = "That view shows a single card. Pick another view."; return this._renderDialog(); }
+      if (v.type === "sections" || v.sections) {
+        v.sections = v.sections || [];
+        if (d.section === "new" || d.section == null) v.sections.push({ type: "grid", cards: [card] });
+        else v.sections[Number(d.section)].cards = (v.sections[Number(d.section)].cards || []).concat([card]);
+      } else {
+        v.cards = (v.cards || []).concat([card]);
+      }
+      try {
+        await this._hass.callWS({ type: "lovelace/config/save", url_path: d.dash || null, config: cfg });
+        d.done = true;
+        d.openPath = `/${d.dash || "lovelace"}/${v.path || d.view}`;
+      } catch (err) { d.error = `Couldn't save the dashboard: ${err.message || err}`; }
+      this._renderDialog();
+    }
+  }
+
+  customElements.define("ha-rooms-panel", HaRoomsPanel);
+})();

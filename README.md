@@ -1,0 +1,45 @@
+# Rooms
+
+Draw the rooms of your house as cutaway pictures and turn the lights on and off by tapping them.
+
+Rooms adds two things to Home Assistant:
+
+- **A Rooms page in the sidebar** (admins only). Every room is listed with a live picture. Open a room to change its size, walls, windows and doors, and to drag lights and furniture into place on a floor plan. Each light is linked to a Home Assistant light or switch.
+- **A Room cutaway card** for your dashboards. Press **Add to dashboard** on a room, pick the dashboard and view, and the card is added for you. Tap a light to switch it, hold it to open the normal brightness and colour controls. Lights that are on glow in their real colour, and the room darkens as lights go off.
+
+## Install
+
+1. In Home Assistant go to **Settings → Marketplace**, choose **Add from link**, and paste the address of this repository. Pick **Integration** as the type.
+2. Install **Rooms** and restart Home Assistant.
+3. Go to **Settings → Devices and services → Add integration**, search for **Rooms** and add it.
+4. **Rooms** now shows in the sidebar.
+
+The card is loaded automatically, so there is no dashboard resource to add.
+
+## Using it
+
+- **New room**: set its width (west to east) and depth (north to south) in metres, its ceiling height and the corner you want to look from.
+- **Walls**: every side is a wall unless you split it and mark part as open, for example where the room opens into the next one.
+- **Windows and doors**: give the side and where they start and end along it, in metres from the west or north end.
+- **Lights and furniture**: add them from the palette, drag them on the floor plan, and link each light in its properties. Lights you don't want to draw can go under **Other lights in the room**; they show as buttons under the picture.
+
+Rooms are saved in Home Assistant's own storage (`.storage/ha_rooms.rooms`), so they are included in your backups.
+
+## Card options
+
+```yaml
+type: custom:room-cutaway-card
+room: living_room      # the room's id, chosen in the card editor
+title: Lounge          # optional, defaults to the room's name
+view: sw               # optional: nw, ne, se or sw, the corner at the back
+hide_title: true       # optional
+```
+
+## Development
+
+Tests use `pytest-homeassistant-custom-component`:
+
+```
+pip install pytest-homeassistant-custom-component home-assistant-frontend
+pytest
+```
