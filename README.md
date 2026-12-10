@@ -43,3 +43,7 @@ Tests use `pytest-homeassistant-custom-component`:
 pip install pytest-homeassistant-custom-component home-assistant-frontend
 pytest
 ```
+
+## Glass panels and roller blinds
+
+Windows and sliding doors can be split into equal glass panels; for a sliding door, pick which panel slides (its sensor shows that panel open). Any window or door can carry roller blinds: each blind covers part of the opening (from/to as fractions of its width, from the west or north end), blinds can overlap, and layer 1 sits against the glass. Tap a blind to open or close it (or stop it while moving); hold for its controls.

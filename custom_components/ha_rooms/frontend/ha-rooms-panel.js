@@ -158,6 +158,12 @@
         .row{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
         .row > *{flex:1;min-width:70px}
         .row > button{flex:0 0 auto;min-width:0}
+        .row.sub{margin-left:14px}
+        .blind{margin:0 0 8px 14px;border-left:3px solid var(--divider-color);padding-left:8px}
+        .blind .row{margin-bottom:4px}
+        .hint.sub{margin-left:14px}
+        .row .lbl{flex:0 0 auto;min-width:0;font-size:12px;color:var(--secondary-text-color)}
+        .row .inl{display:flex;flex-direction:column;font-size:12px;color:var(--secondary-text-color);gap:2px}
         .ent{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
         .prev svg{display:block;width:100%;height:auto}
         .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -265,6 +271,11 @@
         .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
         .map((s) => `<option value="${s.entity_id}">${this.HR.esc(s.attributes.friendly_name || "")}</option>`).join("");
       this.shadowRoot.appendChild(dl2);
+      const dl3 = document.createElement("datalist");
+      dl3.id = "covers";
+      dl3.innerHTML = Object.keys(this._hass.states).filter((id) => id.startsWith("cover.")).sort()
+        .map((id) => `<option value="${id}">${this.HR.esc((this._hass.states[id].attributes || {}).friendly_name || "")}</option>`).join("");
+      this.shadowRoot.appendChild(dl3);
     }
 
     _renderPreviewOnly() {
@@ -294,7 +305,7 @@
           <input type="number" step="0.05" data-room="open" data-k="${i}.sill" value="${op.sill || 0}" title="Bottom height">
           <input type="number" step="0.05" data-room="open" data-k="${i}.head" value="${op.head || 2.1}" title="Top height">
           <button data-a="delopen" data-k="${i}" title="Remove">✕</button></div>
-          <div class="row">${op.kind === "door" ? `<select data-room="open" data-k="${i}.hinge" title="Which end the door hinges on">${[["", "Hinge: nearest corner"], ["start", "Hinge: west or north end"], ["end", "Hinge: east or south end"]].map(([k, v]) => `<option value="${k}" ${(op.hinge || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select><select data-room="open" data-k="${i}.swing" title="Which way the door opens">${[["", "Opens into this room"], ["out", "Opens away from this room"]].map(([k, v]) => `<option value="${k}" ${(op.swing || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}<input list="sensors" data-room="open" data-k="${i}.entity" value="${esc(op.entity || "")}" placeholder="Door or window sensor (optional)" title="Sensor that says whether it's open"></div>`).join("");
+          <div class="row">${op.kind === "door" ? `<select data-room="open" data-k="${i}.hinge" title="Which end the door hinges on">${[["", "Hinge: nearest corner"], ["start", "Hinge: west or north end"], ["end", "Hinge: east or south end"]].map(([k, v]) => `<option value="${k}" ${(op.hinge || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select><select data-room="open" data-k="${i}.swing" title="Which way the door opens">${[["", "Opens into this room"], ["out", "Opens away from this room"]].map(([k, v]) => `<option value="${k}" ${(op.swing || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}<input list="sensors" data-room="open" data-k="${i}.entity" value="${esc(op.entity || "")}" placeholder="Door or window sensor (optional)" title="Sensor that says whether it's open"></div>${this._glassRows(op, i)}`).join("");
       const extra = rm.extra.map((e, i) => `<div class="row"><span>${esc((this._st(e) && this._st(e).attributes.friendly_name) || e)} <span class="ent">${esc(e)}</span></span><button data-a="delextra" data-k="${i}">✕</button></div>`).join("");
       return `<div class="card"><details open><summary>Room</summary>
         <div class="fields">
@@ -563,6 +574,8 @@
           this._dirty = true; return this._renderEditor();
         }
         case "addopen": rm.openings.push({ side: "n", from: 0.5, to: Math.min(1.7, this._len("n")), sill: 0.9, head: 2.1, kind: "window" }); this._dirty = true; return this._renderEditor();
+        case "addblind": { const op = rm.openings[Number(b.dataset.k)]; op.blinds = op.blinds || []; const sheer = op.blinds.length % 2 === 0; op.blinds.push({ type: sheer ? "sheer" : "blockout", layer: sheer ? 1 : 2, from: 0, to: 1 }); this._dirty = true; return this._renderEditor(); }
+        case "delblind": { const [k, j] = b.dataset.k.split(".").map(Number); const op = rm.openings[k]; op.blinds.splice(j, 1); if (!op.blinds.length) delete op.blinds; this._dirty = true; return this._renderEditor(); }
         case "delopen": rm.openings.splice(Number(b.dataset.k), 1); this._dirty = true; return this._renderEditor();
         case "addextra": {
           const v = (this.shadowRoot.getElementById("newextra").value || "").trim();
@@ -574,6 +587,34 @@
         case "dlg-add": return this._doAdd();
         case "dlg-open": { const u = this._dialog.openPath; this._dialog = null; this._renderDialog(); history.pushState(null, "", u); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); return; }
       }
+    }
+
+    _glassRows(op, i) {
+      const esc = this.HR.esc;
+      let h = "";
+      if (op.kind !== "door" && op.kind !== "pocket") {
+        const sliding = op.kind === "slider" || op.kind === "screen";
+        const n = Number(op.panels) || 0;
+        h += `<div class="row sub"><label class="inl">Glass panels <select data-room="open" data-k="${i}.panels">${[["", sliding ? "Two (split)" : "One"], ...[1, 2, 3, 4, 5, 6].map((k) => [String(k), k + " equal"])].map(([k, v]) => `<option value="${k}" ${String(op.panels || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+        if (sliding) {
+          const np = n || 2;
+          h += `<label class="inl">Panel that slides <select data-room="open" data-k="${i}.moving">${Array.from({ length: np }, (_, k) => k + 1).map((k) => `<option value="${k}" ${(Number(op.moving) || 1) === k ? "selected" : ""}>${k === 1 ? "1st from the west or north end" : k === np ? "Last (east or south end)" : "Number " + k}</option>`).join("")}</select></label>`;
+        }
+        h += "</div>";
+      }
+      const n = Number(op.panels) || 0;
+      const fr = [[0, "0"], [0.25, "1/4"], [1 / 3, "1/3"], [0.5, "1/2"], [2 / 3, "2/3"], [0.75, "3/4"], [1, "1 (full width)"]];
+      if (n > 1) for (let k = 1; k < n; k++) if (!fr.some(([v]) => Math.abs(v - k / n) < 0.002)) fr.push([k / n, k + "/" + n]);
+      fr.sort((x, y) => x[0] - y[0]);
+      const fsel = (j, f, val) => `<select data-room="blind" data-k="${i}.${j}.${f}">${fr.map(([v, t]) => `<option value="${v}" ${Math.abs(v - val) < 0.002 ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+      (op.blinds || []).forEach((bl, j) => {
+        h += `<div class="blind"><div class="row"><input list="covers" data-room="blind" data-k="${i}.${j}.entity" value="${esc(bl.entity || "")}" placeholder="Blind (cover entity)" title="${esc(bl.entity || "")}"><button data-a="delblind" data-k="${i}.${j}" title="Remove blind">✕</button></div>
+          <div class="row"><select data-room="blind" data-k="${i}.${j}.type"><option value="sheer" ${bl.type === "sheer" ? "selected" : ""}>Sheer</option><option value="blockout" ${bl.type !== "sheer" ? "selected" : ""}>Blockout</option></select>
+          <select data-room="blind" data-k="${i}.${j}.layer" title="Layer 1 sits against the glass">${[1, 2, 3, 4].map((k) => `<option value="${k}" ${(Number(bl.layer) || j + 1) === k ? "selected" : ""}>${k === 1 ? "Layer 1 (glass)" : "Layer " + k}</option>`).join("")}</select>
+          <span class="lbl">from</span>${fsel(j, "from", Number(bl.from) || 0)}<span class="lbl">to</span>${fsel(j, "to", bl.to == null ? 1 : Number(bl.to))}</div></div>`;
+      });
+      if (op.kind !== "door") h += `<div class="row sub"><button data-a="addblind" data-k="${i}">+ Add a roller blind</button></div>${(op.blinds || []).length ? `<div class="hint sub">From and to are fractions of the opening's width, measured from its west or north end. Blinds can overlap; layer 1 sits against the glass.</div>` : ""}`;
+      return h;
     }
 
     _change(e) {
@@ -602,7 +643,21 @@
         if (f === "swing") { if (t.value) rm.openings[Number(k)].swing = t.value; else delete rm.openings[Number(k)].swing; }
         else if (f === "hinge") { if (t.value) rm.openings[Number(k)].hinge = t.value; else delete rm.openings[Number(k)].hinge; }
         else if (f === "entity") { const v = t.value.trim(); if (v) rm.openings[Number(k)].entity = v; else delete rm.openings[Number(k)].entity; }
-        else rm.openings[Number(k)][f] = t.tagName === "SELECT" ? t.value : Number(t.value);
+        else if (f === "panels" || f === "moving") {
+          const op = rm.openings[Number(k)];
+          if (t.value) op[f] = Number(t.value); else delete op[f];
+          if (f === "panels") { delete op.split; if (op.moving && op.moving > (op.panels || 2)) op.moving = op.panels || 2; this._dirty = true; return this._renderEditor(); }
+        }
+        else {
+          rm.openings[Number(k)][f] = t.tagName === "SELECT" ? t.value : Number(t.value);
+          if (f === "kind") { this._dirty = true; return this._renderEditor(); }
+        }
+      } else if (r === "blind") {
+        const [k, j, f] = t.dataset.k.split(".");
+        const bl = rm.openings[Number(k)].blinds[Number(j)];
+        if (f === "entity") { const v = t.value.trim(); if (v) bl.entity = v; else delete bl.entity; }
+        else if (f === "type") bl.type = t.value;
+        else bl[f] = f === "layer" ? Number(t.value) : Math.round(Number(t.value) * 10000) / 10000;
       } else if (r === "outdoor") {
         rm.outdoor = t.checked || undefined;
       } else if (r === "size.0" || r === "size.1") {

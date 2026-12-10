@@ -168,20 +168,49 @@
           if (L <= 2.5) { const k = P(...wallPt(side, b - 0.1, 1.0, 0.02)); inner += `<circle cx="${k[0].toFixed(1)}" cy="${k[1].toFixed(1)}" r="1.4" fill="#444441"/>`; }
         }
       } else {
-        const m = a + L * (op.split || 0.5);
-        if ((op.kind === "slider" || op.kind === "screen") && open) {
-          inner += poly(quad(a, m, sill, head, 0.005), "#2C2C2A", 'fill-opacity=".35" stroke="#5F5E5A" stroke-width=".8"');
-          inner += poly(quad(m, b, sill, head, 0.005), g, 'fill-opacity=".85" stroke="#5F5E5A" stroke-width=".8"');
-          const m2 = m + Math.min(0.12, (b - m) / 4);
-          inner += line(wallPt(side, m2, sill, 0.01), wallPt(side, m2, head, 0.01), "#5F5E5A", 1.2);
-          inner += line(wallPt(side, a, sill + 0.01, 0.01), wallPt(side, m, sill + 0.01, 0.01), OPEN_COL, 2.4);
+        // Glass in equal panels (op.panels), or the older two-panel split. op.moving is the panel
+        // (counted from the west or north end) that slides open; the sensor belongs to it.
+        const sliding = op.kind === "slider" || op.kind === "screen";
+        const n = Math.max(1, Math.round(Number(op.panels) || (sliding ? 2 : 1)));
+        const edges = op.panels ? Array.from({ length: n + 1 }, (_, i) => a + (L * i) / n) : sliding ? [a, a + L * (op.split || 0.5), b] : [a, b];
+        const np = edges.length - 1;
+        const mv = Math.min(np, Math.max(1, Math.round(Number(op.moving) || 1))) - 1;
+        inner += poly(quad(a, b, sill, head, 0.005), g, 'fill-opacity=".85" stroke="#5F5E5A" stroke-width=".8"');
+        if (sliding && open) {
+          const p0 = edges[mv], p1 = edges[mv + 1], pw = p1 - p0, dir = mv < np - 1 ? 1 : -1;
+          inner += poly(quad(p0, p1, sill, head, 0.006), "#2C2C2A", 'fill-opacity=".45"');
+          inner += line(wallPt(side, p0, sill + 0.01, 0.01), wallPt(side, p1, sill + 0.01, 0.01), OPEN_COL, 2.4);
+          const q0 = p0 + dir * pw * 0.85, q1 = p1 + dir * pw * 0.85;
+          edges.slice(1, -1).forEach((m) => { inner += line(wallPt(side, m, sill, 0.01), wallPt(side, m, head, 0.01), "#5F5E5A", 1.2); });
+          inner += poly(quad(q0, q1, sill, head, 0.03), shade(g, 0.9), 'fill-opacity=".9" stroke="#2C2C2A" stroke-width="1.6"');
         } else {
-          inner += poly(quad(a, b, sill, head, 0.005), g, 'fill-opacity=".85" stroke="#5F5E5A" stroke-width=".8"');
-          if (op.kind === "slider" || op.kind === "screen") inner += line(wallPt(side, m, sill, 0.01), wallPt(side, m, head, 0.01), "#5F5E5A", 1.2);
+          edges.slice(1, -1).forEach((m) => { inner += line(wallPt(side, m, sill, 0.01), wallPt(side, m, head, 0.01), "#5F5E5A", 1.2); });
           if (open && op.kind === "window") inner += line(wallPt(side, a, sill, 0.01), wallPt(side, b, sill, 0.01), OPEN_COL, 2.4);
         }
       }
-      return wrap(inner);
+      inner = wrap(inner);
+      // Roller blinds over the opening, drawn in front of the glass. Each covers part of the opening
+      // (from/to are fractions of its width from the west or north end); layer 1 is against the glass.
+      (op.blinds || []).map((bl, i) => ({ ...bl, _l: Number(bl.layer) || i + 1 })).sort((x, y) => x._l - y._l).forEach((bl) => {
+        const f0 = Math.max(0, Math.min(1, Number(bl.from) || 0)), f1 = Math.max(0, Math.min(1, bl.to == null ? 1 : Number(bl.to)));
+        const t0 = a + L * Math.min(f0, f1) + 0.01, t1 = a + L * Math.max(f0, f1) - 0.01;
+        if (t1 <= t0) return;
+        const bs = bl.entity && st(bl.entity);
+        let pos = 100;
+        if (bs && bs.attributes && bs.attributes.current_position != null) pos = Number(bs.attributes.current_position);
+        else if (bs) pos = bs.state === "closed" ? 0 : 100;
+        const top = Math.min(H - 0.02, head + 0.08), drop = (top - sill) * (1 - pos / 100), bot = top - drop;
+        const off = 0.04 + 0.04 * bl._l, sheer = bl.type === "sheer";
+        const col = bl.color || (sheer ? "#F1EFE8" : "#5F5E5A");
+        let gfx = "";
+        if (drop > 0.02) gfx += poly(quad(t0, t1, bot, top, off), sheer ? col : dim(col), sheer ? 'fill-opacity=".5" stroke="#B4B2A9" stroke-width=".4"' : `fill-opacity=".95" stroke="${dim("#444441")}" stroke-width=".4"`);
+        gfx += line(wallPt(side, t0, bot, off), wallPt(side, t1, bot, off), sheer ? "#B4B2A9" : dim("#2C2C2A"), 1.6, 'stroke-linecap="round"');
+        gfx += poly(quad(t0 - 0.01, t1 + 0.01, top, top + 0.07, off), dim(sheer ? "#D3D1C7" : "#888780"), `stroke="${dim("#5F5E5A")}" stroke-width=".4"`);
+        // An invisible band under the roll makes a rolled-up blind easy to tap.
+        const hit = poly(quad(t0, t1, Math.max(sill, Math.min(bot, top - 0.35)), top + 0.07, off), "#000", 'fill-opacity="0"');
+        inner += bl.entity ? `<g data-e="${esc(bl.entity)}" data-n="${esc(bl.name || (bs && bs.attributes.friendly_name) || bl.entity)}">${hit}${gfx}</g>` : gfx;
+      });
+      return inner;
     }
 
     let o = "";
@@ -529,8 +558,17 @@
           const st = this._st(ent);
           if (!st || st.state === "unavailable") { if (msg) msg.textContent = (el.dataset.n || ent) + " is unavailable"; return; }
           const dom = ent.split(".")[0];
+          const nm = el.dataset.n || st.attributes.friendly_name || ent;
+          if (dom === "cover") {
+            // Blinds: stop if moving, otherwise close an open (or part-open) blind and open a closed one.
+            const moving = st.state === "opening" || st.state === "closing";
+            const isClosed = st.state === "closed" || st.attributes.current_position === 0;
+            this._hass.callService("cover", moving ? "stop_cover" : isClosed ? "open_cover" : "close_cover", { entity_id: ent });
+            if (msg) msg.textContent = nm + (moving ? " stopped" : isClosed ? " opening" : " closing");
+            return;
+          }
           this._hass.callService(dom === "light" || dom === "switch" ? dom : "homeassistant", "toggle", { entity_id: ent });
-          if (msg) msg.textContent = (el.dataset.n || st.attributes.friendly_name || ent) + (st.state === "on" ? " off" : " on");
+          if (msg) msg.textContent = nm + (st.state === "on" ? " off" : " on");
         });
         el.addEventListener("contextmenu", (e) => e.preventDefault());
       });
