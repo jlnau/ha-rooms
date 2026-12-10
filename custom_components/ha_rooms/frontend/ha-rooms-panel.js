@@ -229,7 +229,28 @@
     }
     _len(side) { const rm = this._edit.room; return side === "n" || side === "s" ? Number(rm.size[0]) : Number(rm.size[1]); }
 
+    // Re-drawing the editor must not fold the sections or throw the page back to the top: remember both and put them back.
+    _captureUi() {
+      const sr = this.shadowRoot, ui = { open: [...sr.querySelectorAll("details")].map((d) => d.open), outer: [], inner: {} };
+      for (let n = this; n; n = n.parentNode || n.host) if (n.scrollTop) ui.outer.push([n, n.scrollTop, n.scrollLeft]);
+      if (document.scrollingElement && document.scrollingElement.scrollTop) ui.outer.push([document.scrollingElement, document.scrollingElement.scrollTop, 0]);
+      [".wrap", ".ed", "#props", "#plan"].forEach((q) => { const e = sr.querySelector(q); if (e && e.scrollTop) ui.inner[q] = e.scrollTop; });
+      return ui;
+    }
+    _restoreUi(ui) {
+      if (!ui) return;
+      const sr = this.shadowRoot, ds = [...sr.querySelectorAll("details")];
+      if (ui.open.length === ds.length) ds.forEach((d, i) => { d.open = ui.open[i]; });
+      const put = () => {
+        ui.outer.forEach(([n, t, l]) => { n.scrollTop = t; n.scrollLeft = l; });
+        Object.entries(ui.inner).forEach(([q, t]) => { const e = sr.querySelector(q); if (e) e.scrollTop = t; });
+      };
+      put();
+      requestAnimationFrame(put);
+    }
+
     _renderEditor() {
+      const ui = this.shadowRoot.querySelector(".ed") ? this._captureUi() : null;
       const HR = this.HR, rm = this._edit.room;
       const narrow = this._narrow || this.clientWidth < 820;
       this.shadowRoot.innerHTML = this._css() + `
@@ -255,6 +276,7 @@
       this._renderPlan();
       this._renderPreviewOnly();
       this._renderProps();
+      this._restoreUi(ui);
     }
 
     _datalist() {
