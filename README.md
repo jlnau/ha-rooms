@@ -51,3 +51,7 @@ Windows and sliding doors can be split into equal glass panels; for a sliding do
 ## Lighting
 
 The room is nearly dark until lights are on. A ceiling light or bank of downlights brightens the whole room; lamps, pendants, wall panels and strips each light their own area with a soft glow in the light's colour.
+
+### Lit area for ceiling lights
+
+Select a ceiling light (or downlights) in the editor and press **Select area on plan**, then drag a box on the floor plan. That light then only brightens that part of the room (plus any back wall it touches). **Whole room** clears it. Stored as `lit: [x0, y0, x1, y1]` in metres.

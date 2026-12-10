@@ -400,6 +400,35 @@
       glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("fill") : ""}</polygon>`;
     };
     const roomMid = P(W / 2, D / 2, H * 0.45), roomW = (U + V) * 0.866 * s, roomH = H * s + (U + V) * 0.5 * s;
+    // A ceiling light or downlight can be given a "lit" rectangle [x0, y0, x1, y1]: it then brightens just that part of the room.
+    const litRect = (it) => {
+      const L = it.lit;
+      if (!Array.isArray(L) || L.length < 4 || L.some((v) => typeof v !== "number")) return null;
+      const x0 = Math.max(0, Math.min(L[0], L[2])), x1 = Math.min(W, Math.max(L[0], L[2])), y0 = Math.max(0, Math.min(L[1], L[3])), y1 = Math.min(D, Math.max(L[1], L[3]));
+      return x1 - x0 > 0.05 && y1 - y0 > 0.05 ? [x0, y0, x1, y1] : null;
+    };
+    const convexHull = (pts) => {
+      pts = pts.map((q) => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const half = (arr) => { const h = []; arr.forEach((q) => { while (h.length >= 2 && cr(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); }); h.pop(); return h; };
+      return half(pts).concat(half(pts.slice().reverse()));
+    };
+    const region = (r, k, col, glow) => {
+      const [x0, y0, x1, y1] = r, hz = Math.min(H * 0.7, 1.8);
+      const pts = convexHull([[x0, y0], [x1, y0], [x1, y1], [x0, y1]].flatMap(([x, y]) => [P(x, y, 0), P(x, y, hz)]));
+      const draw = (poly) => {
+        holes += `<polygon points="${poly}" fill="#000" opacity="${Math.min(1, k * 0.9).toFixed(2)}" filter="url(#${gid}f)"/>`;
+        glows += `<polygon points="${poly}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("fill") : ""}</polygon>`;
+      };
+      draw(pts.map((q) => f1(q[0]) + "," + f1(q[1])).join(" "));
+      // A back wall that the lit area touches is lit as well.
+      backSides.forEach((side) => {
+        const touches = side === "n" ? y0 < 0.35 : side === "s" ? y1 > D - 0.35 : side === "w" ? x0 < 0.35 : x1 > W - 0.35;
+        if (!touches) return;
+        const a = side === "n" || side === "s" ? x0 : y0, b = side === "n" || side === "s" ? x1 : y1;
+        draw(ps([sidePt(side, a, 0), sidePt(side, b, 0), sidePt(side, b, H * 0.9), sidePt(side, a, H * 0.9)]));
+      });
+    };
     items.forEach((it) => {
       if (!it.entity || !isOn(it.entity)) return;
       const col = colOf(it.entity), k = bright(it.entity);
@@ -407,6 +436,13 @@
       curPal = lc(it.entity).pal;
       switch (it.type) {
         case "ceiling": {
+          const lr = litRect(it);
+          if (lr) {
+            region(lr, k * 0.9, col, 0.14);
+            pool(it.at[0], it.at[1], 0, 1.2, k * 0.35, col, 0.15);
+            orb(it.at[0], it.at[1], H - 0.05, 0.35, k, col, 0.6);
+            break;
+          }
           // A ceiling light brightens the whole room, most of all around the fitting.
           blob(roomMid[0], roomMid[1], roomW * 0.9, roomH * 0.9, k * 0.85, col, 0.1);
           blob(roomMid[0], roomMid[1], roomW * 0.55, roomH * 0.6, k * 0.6, col, 0.12);
@@ -415,6 +451,14 @@
           break;
         }
         case "downlights":
+          {
+            const lr = litRect(it);
+            if (lr) {
+              region(lr, Math.min(0.9, 0.2 * (it.points || []).length) * k + 0.1, col, 0.12);
+              (it.points || []).forEach((p) => orb(p[0], p[1], H - 0.02, 0.22, k, col, 0.6));
+              break;
+            }
+          }
           // A bank of downlights lifts the whole room; the more of them, the more.
           blob(roomMid[0], roomMid[1], roomW * 0.8, roomH * 0.8, Math.min(0.75, 0.16 * (it.points || []).length) * k, col, 0.06);
           (it.points || []).forEach((p) => {

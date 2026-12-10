@@ -330,6 +330,7 @@
       const rm = this._edit.room, esc = this.HR.esc;
       const it = this._sel != null ? rm.items[this._sel] : null;
       if (!it) {
+        this._litMode = false;
         el.innerHTML = `<h3>Things in this room (${rm.items.length})</h3>${rm.items.length ? rm.items.map((x, i) => `<div class="row"><span>${esc(x.name || (CATALOGUE[x.type] || {}).label || x.type)}${x.entity ? ` <span class="ent">${esc(x.entity)}</span>` : ""}</span><button data-a="sel" data-k="${i}">Edit</button></div>`).join("") : `<div class="empty">Nothing yet. Add lights and furniture above.</div>`}`;
         return;
       }
@@ -345,12 +346,21 @@
           <input type="number" step="0.05" data-item="points.${i}.0" value="${p[0]}"><input type="number" step="0.05" data-item="points.${i}.1" value="${p[1]}">
           <button data-a="delpt" data-k="${i}" title="Remove">✕</button></div>`).join("")}<button data-a="addpt">+ Add another</button>` : "";
       const st = it.entity && this._st(it.entity);
+      let litHtml = "";
+      if (it.type === "ceiling" || it.type === "downlights") {
+        const L = Array.isArray(it.lit) && it.lit.length === 4 ? it.lit : null;
+        const mode = !!this._litMode;
+        litHtml = `<div class="lbl">Area this light brightens</div>
+          <div class="hint">${mode ? "Drag a box on the floor plan above." : L ? "Only this part of the room is lit by this light." : "The whole room."}</div>
+          ${L ? `<div class="fields">${["From west wall", "From north wall", "To west wall", "To north wall"].map((n, i) => `<label class="f">${n} (m)<input type="number" step="0.05" data-lit="${i}" value="${L[i]}"></label>`).join("")}</div>` : ""}
+          <div class="acts"><button data-a="litpick" class="${mode ? "pri" : ""}">${mode ? "Cancel selecting" : L ? "Select a different area" : "Select area on plan"}</button>${L ? `<button data-a="litclear">Whole room</button>` : ""}</div>`;
+      }
       el.innerHTML = `<h3>${esc(cat.label)}</h3>
         <div class="fields">
           <label class="f wide">Name<input data-item="name" value="${esc(it.name || "")}" placeholder="${esc(cat.label)}"></label>
           ${isLight ? `<label class="f wide">Light or switch<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
           ${fieldHtml}
-        </div>${pts}
+        </div>${pts}${litHtml}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
     }
     static lightTypes() { return LIGHT_KEYS; }
@@ -397,6 +407,11 @@
         g += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${col}" stroke-width=".1"/>`;
       });
       const selCol = "var(--primary-color)";
+      const selIt = this._sel != null ? rm.items[this._sel] : null;
+      if (selIt && Array.isArray(selIt.lit) && selIt.lit.length === 4) {
+        const [a0, b0, a1, b1] = selIt.lit;
+        g += `<rect x="${Math.min(a0, a1)}" y="${Math.min(b0, b1)}" width="${Math.abs(a1 - a0)}" height="${Math.abs(b1 - b0)}" fill="#FAC775" fill-opacity=".28" stroke="#EF9F27" stroke-width=".04" stroke-dasharray=".12 .08" pointer-events="none"/>`;
+      }
       const order = rm.items.map((it, i) => [it, i]).sort((a, b) => this._planRank(a[0]) - this._planRank(b[0]));
       order.forEach(([it, i]) => {
         const sel = i === this._sel;
@@ -456,6 +471,31 @@
     }
     _down(e) {
       if (this._mode !== "edit") return;
+      if (this._litMode && this._sel != null && this.shadowRoot.getElementById("plansvg") && this.shadowRoot.getElementById("plansvg").contains(e.target)) {
+        const p0 = this._toRoom(e);
+        if (!p0) return;
+        e.preventDefault();
+        this._litDrag = { start: p0 };
+        const mv = (ev) => {
+          const q = this._toRoom(ev), d = this._litDrag, rm = this._edit.room;
+          if (!q || !d) return;
+          const W = Number(rm.size[0]), D = Number(rm.size[1]), cl = (v, m) => Math.max(0, Math.min(m, v));
+          const a = [cl(snap(d.start[0]), W), cl(snap(d.start[1]), D)], b = [cl(snap(q[0]), W), cl(snap(q[1]), D)];
+          rm.items[this._sel].lit = [r2(Math.min(a[0], b[0])), r2(Math.min(a[1], b[1])), r2(Math.max(a[0], b[0])), r2(Math.max(a[1], b[1]))];
+          this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        };
+        const up = () => {
+          window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+          const it = this._edit.room.items[this._sel], L = it && it.lit;
+          if (L && (L[2] - L[0] < 0.2 || L[3] - L[1] < 0.2)) { if (this._litDrag && this._litDrag.had) it.lit = this._litDrag.had; else delete it.lit; }
+          this._litDrag = null; this._litMode = false;
+          this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
+        };
+        const itm = this._edit.room.items[this._sel];
+        this._litDrag.had = Array.isArray(itm.lit) ? itm.lit.slice() : null;
+        window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+        return;
+      }
       const t = e.target.closest && e.target.closest("[data-i]");
       if (!t || !this.shadowRoot.getElementById("plansvg").contains(t)) return;
       e.preventDefault();
@@ -548,6 +588,8 @@
         case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); return this._renderProps();
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
+        case "litpick": this._litMode = !this._litMode; this._renderPlan(); return this._renderProps();
+        case "litclear": delete rm.items[this._sel].lit; this._litMode = false; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
         case "dup": {
           const c = clone(rm.items[this._sel]);
           const sh = (arr) => arr && arr.map((v, k) => (k < 2 ? r2(v + 0.2) : v));
@@ -622,6 +664,14 @@
       if (t.dataset.dlg) return this._dlgChange(t);
       if (!this._edit) return;
       const rm = this._edit.room;
+      if (t.dataset.lit != null && this._sel != null) {
+        const it = rm.items[this._sel], i = Number(t.dataset.lit);
+        if (!Array.isArray(it.lit) || it.lit.length !== 4) return;
+        const lim = i % 2 === 0 ? Number(rm.size[0]) : Number(rm.size[1]);
+        it.lit[i] = r2(clamp(Number(t.value) || 0, 0, lim));
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
       if (t.dataset.item != null && this._sel != null) {
         const it = rm.items[this._sel];
         let v = t.type === "number" ? (t.value === "" ? null : Number(t.value)) : t.value;
