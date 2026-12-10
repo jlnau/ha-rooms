@@ -107,7 +107,7 @@
     }
 
     _statesChanged() {
-      const sig = Object.values(this._hass.states).filter((s) => /^(light|switch)\./.test(s.entity_id) || s.entity_id === "sun.sun").map((s) => s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "")).join("|");
+      const sig = Object.values(this._hass.states).filter((s) => /^(light|switch)\./.test(s.entity_id) || s.entity_id === "sun.sun").map((s) => s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "")).join("|");
       if (sig === this._sig) return;
       this._sig = sig;
       if (this._mode === "list") this._renderTiles(); else this._renderPreviewOnly();

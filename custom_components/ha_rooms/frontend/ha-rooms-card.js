@@ -48,6 +48,53 @@
   HR.shade = shade;
   let clipSeq = 0;
 
+  // What colour a light is actually showing. Bulbs report it in different ways: rgb, hs, xy, rgbw/rgbww, or only a
+  // colour temperature, and while an effect (Ocean, Party...) runs most report no real colour at all, so the
+  // effect's name is turned into the palette it normally shows.
+  const hs2rgb = (h, sa) => { const c = sa / 100, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = 1 - c; const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]; return [r + m, g + m, b + m].map((v) => Math.round(v * 255)); };
+  const xy2rgb = (x, y) => { if (!y) return null; const Y = 1, X = (Y / y) * x, Z = (Y / y) * (1 - x - y); let r = X * 1.656492 - Y * 0.354851 - Z * 0.255038, g = -X * 0.707196 + Y * 1.655397 + Z * 0.036152, b = X * 0.051713 - Y * 0.121364 + Z * 1.01153; const mx = Math.max(r, g, b); if (mx <= 0) return null; [r, g, b] = [r, g, b].map((v) => Math.max(0, v / mx)); return [r, g, b].map((v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055))); };
+  const k2rgb = (k) => { const t = Math.max(1000, Math.min(12000, k)) / 100; const r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332), g = t <= 66 ? 99.47 * Math.log(t) - 161.12 : 288.12 * Math.pow(t - 60, -0.0755), b = t >= 66 ? 255 : t <= 19 ? 0 : 138.52 * Math.log(t - 10) - 305.04; return [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v)))); };
+  const EFFECTS = [
+    [/ocean|deep ?dive|sea|water|aqua|wave/, [[0, 110, 255], [0, 210, 215], [30, 70, 210]]],
+    [/aurora|northern/, [[40, 230, 150], [110, 80, 255], [40, 160, 255]]],
+    [/galaxy|space|night ?sky|nebula/, [[110, 70, 255], [40, 90, 255], [170, 70, 230]]],
+    [/romance|love|valentine/, [[255, 40, 110], [210, 40, 170], [255, 90, 140]]],
+    [/sunset|sunrise|dusk|dawn/, [[255, 90, 40], [255, 150, 60], [220, 50, 120]]],
+    [/fire|flame|candle|cozy|cosy|fireplace|ember/, [[255, 125, 35], [255, 75, 20], [255, 170, 70]]],
+    [/forest|jungle|plant|spring|grass|garden|nature/, [[40, 200, 90], [130, 220, 60], [20, 150, 80]]],
+    [/christmas|xmas/, [[255, 30, 30], [30, 200, 60], [255, 255, 255]]],
+    [/halloween/, [[255, 120, 20], [140, 40, 220], [60, 255, 60]]],
+    [/summer|tropic|mojito/, [[255, 210, 60], [255, 150, 40], [60, 220, 160]]],
+    [/fall|autumn|steampunk|copper/, [[255, 120, 30], [190, 50, 20], [255, 180, 60]]],
+    [/pastel/, [[255, 170, 200], [170, 200, 255], [190, 255, 210]]],
+    [/tv|movie|cinema|theat/, [[100, 120, 255], [200, 100, 255]]],
+    [/lightning|storm|thunder/, [[120, 150, 255], [230, 235, 255]]],
+    [/party|club|pulse|rainbow|disco|dance|carnival|jazz|rhythm|music|gradient|snowflake|dynamic/, [[255, 40, 160], [60, 120, 255], [255, 220, 40], [40, 230, 120]]],
+    [/cool ?white|daylight|focus|read|energi|day ?light/, [[205, 225, 255]]],
+    [/warm ?white|golden|relax|bed ?time|night ?light|wake|sleep|soft/, [[255, 185, 105]]],
+  ];
+  HR.lightColor = (s) => {
+    const a = (s && s.attributes) || {};
+    const ef = a.effect && !/^(none|off|no effect)$/i.test(String(a.effect)) ? String(a.effect).toLowerCase() : "";
+    if (ef) {
+      const hit = EFFECTS.find(([re]) => re.test(ef));
+      const pal = hit ? hit[1] : (a.rgb_color && Math.max(...a.rgb_color) - Math.min(...a.rgb_color) > 60 ? [a.rgb_color] : EFFECTS.find(([re]) => re.test("party"))[1]);
+      return { c: pal[0], pal: pal.length > 1 ? pal : null, sat: 1, effect: true };
+    }
+    let rgb = null, temp = false;
+    const ok = (v) => Array.isArray(v) && v.length >= 3 && v.every((n) => typeof n === "number");
+    if (ok(a.rgb_color)) rgb = a.rgb_color.slice(0, 3);
+    else if (ok(a.hs_color) || (Array.isArray(a.hs_color) && a.hs_color.length === 2)) rgb = hs2rgb(a.hs_color[0], a.hs_color[1]);
+    else if (Array.isArray(a.xy_color) && a.xy_color.length === 2) rgb = xy2rgb(a.xy_color[0], a.xy_color[1]);
+    else if (ok(a.rgbw_color)) rgb = a.rgbw_color.slice(0, 3);
+    else if (ok(a.rgbww_color)) rgb = a.rgbww_color.slice(0, 3);
+    if (!rgb && a.color_temp_kelvin) { rgb = k2rgb(a.color_temp_kelvin); temp = true; }
+    if (!rgb) return { c: WARM, pal: null, sat: 0, effect: false };
+    if (a.color_mode && /color_temp/.test(a.color_mode)) temp = true;
+    const mx = Math.max(...rgb), mn = Math.min(...rgb);
+    return { c: rgb, pal: null, sat: temp || !mx ? 0 : (mx - mn) / mx, effect: false };
+  };
+
   HR.LIGHT_TYPES = ["glow", "panel", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
 
   // ---------- Renderer ----------
@@ -55,7 +102,9 @@
   HR.renderRoom = function (room, ctx) {
     const st = ctx.st || (() => null);
     const isOn = (e) => { const s = e && st(e); return !!s && s.state === "on"; };
-    const colOf = (e) => { const s = e && st(e); const rgb = (s && s.attributes && s.attributes.rgb_color) || WARM; return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; };
+    const lcache = {};
+    const lc = (e) => lcache[e] || (lcache[e] = HR.lightColor(e && st(e)));
+    const colOf = (e) => { const c = lc(e).c; return `rgb(${c[0]},${c[1]},${c[2]})`; };
     const alphaOf = (e, base) => { const s = e && st(e); const b = s && s.attributes && s.attributes.brightness != null ? s.attributes.brightness / 255 : 1; return (base * (0.35 + 0.65 * b)).toFixed(2); };
 
     const W = Number(room.size[0]), D = Number(room.size[1]), H = Number(room.height || 2.7);
@@ -314,19 +363,23 @@
     const gid = clipId;
     let holes = "", glows = "", gdefs = "", stars = "";
     const gradIds = {};
+    // curPal: while an effect runs, the colours it cycles through; the glow slowly shifts between them.
+    let curPal = null;
+    const rgbs = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+    const cyc = (attr) => `<animate attributeName="${attr}" values="${curPal.concat([curPal[0]]).map(rgbs).join(";")}" dur="${Math.max(6, curPal.length * 3)}s" repeatCount="indefinite"/>`;
     const gradOf = (col) => {
-      if (!gradIds[col]) { const id = gid + "c" + Object.keys(gradIds).length; gradIds[col] = id; gdefs += `<radialGradient id="${id}"><stop offset="0" stop-color="${col}" stop-opacity="1"/><stop offset=".4" stop-color="${col}" stop-opacity=".45"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`; }
-      return gradIds[col];
+      const key = curPal ? curPal.map(rgbs).join("|") : col;
+      if (!gradIds[key]) {
+        const id = gid + "c" + Object.keys(gradIds).length; gradIds[key] = id;
+        const stop = (off, op) => `<stop offset="${off}" stop-color="${col}" stop-opacity="${op}">${curPal ? cyc("stop-color") : ""}</stop>`;
+        gdefs += `<radialGradient id="${id}">${stop(0, 1)}${stop(0.4, 0.45)}${stop(1, 0)}</radialGradient>`;
+      }
+      return gradIds[key];
     };
     const f1 = (n) => Number(n).toFixed(1);
     // Coloured lights tint the room harder than plain warm white ones do.
     let gm = 1;
-    const tintOf = (e) => {
-      const t = st(e), rgb = t && t.attributes && t.attributes.rgb_color;
-      if (!rgb || (t.attributes.color_mode && /color_temp/.test(t.attributes.color_mode))) return 1;
-      const mx = Math.max(...rgb), mn = Math.min(...rgb);
-      return mx ? 1 + 2.6 * ((mx - mn) / mx) : 1;
-    };
+    const tintOf = (e) => { const l = lc(e); return l.effect ? 3.2 : 1 + 2.6 * l.sat; };
     const blob = (cx, cy, rx, ry, k, col, glow) => {
       holes += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gid}h)" opacity="${k.toFixed(2)}"/>`;
       glows += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gradOf(col)})" opacity="${Math.min(1, k * glow * gm).toFixed(2)}"/>`;
@@ -339,18 +392,19 @@
     const blurLine = (a, b, w, k, col, glow) => {
       const A = P(...a), B = P(...b);
       holes += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="#000" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
-      glows += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${col}" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)"/>`;
+      glows += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${col}" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("stroke") : ""}</line>`;
     };
     const blurWall = (it, pad, k, col, glow) => {
       const pts = [wallPt(it.side, it.from - pad, it.z[0] - pad, 0.01), wallPt(it.side, it.to + pad, it.z[0] - pad, 0.01), wallPt(it.side, it.to + pad, it.z[1] + pad, 0.01), wallPt(it.side, it.from - pad, it.z[1] + pad, 0.01)];
       holes += `<polygon points="${ps(pts)}" fill="#000" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
-      glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)"/>`;
+      glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("fill") : ""}</polygon>`;
     };
     const roomMid = P(W / 2, D / 2, H * 0.45), roomW = (U + V) * 0.866 * s, roomH = H * s + (U + V) * 0.5 * s;
     items.forEach((it) => {
       if (!it.entity || !isOn(it.entity)) return;
       const col = colOf(it.entity), k = bright(it.entity);
       gm = tintOf(it.entity);
+      curPal = lc(it.entity).pal;
       switch (it.type) {
         case "ceiling": {
           // A ceiling light brightens the whole room, most of all around the fitting.
@@ -597,7 +651,7 @@
       const room = this._room();
       if (!room) { if (this._sig !== "none") { this._sig = "none"; this._render(); } return; }
       const ents = this._entities(room);
-      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") : "x"; }).join("|") + (h.states["sun.sun"] ? h.states["sun.sun"].state : "");
+      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") : "x"; }).join("|") + (h.states["sun.sun"] ? h.states["sun.sun"].state : "");
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
     _room() { return this._c && HR.getRooms()[this._c.room]; }
@@ -621,7 +675,7 @@
       const title = this._c.title != null && this._c.title !== "" ? this._c.title : room.name;
       const chips = (room.extra || []).filter((e) => this._st(e) && this._st(e).state !== "unavailable").map((e) => {
         const st = this._st(e), on = st.state === "on";
-        const rgb = (st.attributes.rgb_color || WARM);
+        const rgb = HR.lightColor(st).c;
         const n = st.attributes.friendly_name || e;
         return `<button class="chip ${on ? "on" : ""}" data-e="${esc(e)}" data-n="${esc(n)}"><span class="dot" style="background:${on ? `rgb(${rgb[0]},${rgb[1]},${rgb[2]})` : "var(--disabled-text-color,#999)"}"></span>${esc(n)}</button>`;
       }).join("");
