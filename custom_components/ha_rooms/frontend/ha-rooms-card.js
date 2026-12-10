@@ -84,9 +84,17 @@
     const sun = st("sun.sun");
     const dayMax = sun && sun.state === "above_horizon" ? 0.12 : 0.5;
     const dark = lights.length ? dayMax * (1 - onCount / lights.length) : 0;
+    // Furniture and doors get the same dimming as the walls and floor, so they don't glow in a dark room.
+    const dim = (hex) => {
+      const n = parseInt(String(hex || "#B4B2A9").slice(1), 16), k = 0x2c;
+      const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - dark) + k * dark));
+      return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+    };
+    let leaves = "";
 
     // Box with correct face order for the view
     const box = (x, y, z, col) => {
+      col = dim(col);
       const x0 = Math.min(x[0], x[1]), x1 = Math.max(x[0], x[1]), y0 = Math.min(y[0], y[1]), y1 = Math.max(y[0], y[1]);
       const front = shade(col, 0.82), side = shade(col, 0.68);
       const faces = [
@@ -115,17 +123,23 @@
       const open = opOpen(op);
       const quad = (t0, t1, z0, z1, off = 0) => [wallPt(side, t0, z0, off), wallPt(side, t1, z0, off), wallPt(side, t1, z1, off), wallPt(side, t0, z1, off)];
       const line = (p0, p1, col, w, extra = "") => { const A = P(...p0), B = P(...p1); return `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="${col}" stroke-width="${w}" ${extra}/>`; };
-      // Door leaf swung 45 degrees into the room. It hinges at whichever end keeps it facing the viewer,
-      // because at this viewing angle a leaf on the other end would be seen edge-on.
+      // Door leaf swung 60 degrees into the room, hinged at whichever end shows it best at this viewing angle.
+      // It is drawn after the dimming layer (see "leaves") so it is shaded like the furniture.
       const leaf = () => {
-        const len = Math.min(L, 1.0), c = len * Math.SQRT1_2, off = 0.03 + c;
-        const opts = [[a, a + c], [b, b - c]].map(([h, t]) => {
+        const len = Math.min(L, 1.0), ang = Math.PI / 3, ca = len * Math.cos(ang), off = 0.03 + len * Math.sin(ang);
+        const opts = [[a, a + ca], [b, b - ca]].map(([h, t]) => {
           const p0 = wallPt(side, h, 0, 0.03), p1 = wallPt(side, t, 0, off);
           const [u0, v0] = T(p0[0], p0[1]), [u1, v1] = T(p1[0], p1[1]);
           return { h, t, w: Math.abs((u1 - v1) - (u0 - v0)) };
         });
         const { h, t } = opts[0].w >= opts[1].w ? opts[0] : opts[1];
-        return poly([wallPt(side, h, sill, 0.03), wallPt(side, t, sill, off), wallPt(side, t, head, off), wallPt(side, h, head, 0.03)], "#BA7517", 'fill-opacity=".9" stroke="#854F0B" stroke-width=".6"');
+        const base = [wallPt(side, h, sill, 0.03), wallPt(side, t, sill, off)];
+        const A = P(...base[0]), B = P(...base[1]);
+        leaves += (op.entity ? `<g data-m="${esc(op.entity)}">` : "<g>") +
+          `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="#2C2C2A" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>` +
+          poly([base[0], base[1], wallPt(side, t, head, off), wallPt(side, h, head, 0.03)], dim("#BA7517"), `stroke="${dim("#854F0B")}" stroke-width=".6"`) +
+          poly([wallPt(side, h, head, 0.03), wallPt(side, t, head, off), wallPt(side, t, head + 0.04, off), wallPt(side, h, head + 0.04, 0.03)], dim("#D3D1C7")) + "</g>";
+        return "";
       };
       const wrap = (inner) => (op.entity ? `<g data-m="${esc(op.entity)}" data-n="${esc(op.name || (st(op.entity) && st(op.entity).attributes.friendly_name) || op.entity)}">${inner}</g>` : inner);
       if (front) {
@@ -216,7 +230,7 @@
     backSides.forEach((side) => {
       o += poly([sidePt(side, 0, 0), sidePt(side, sideLen(side), 0), sidePt(side, sideLen(side), H), sidePt(side, 0, H)], "#2C2C2A", `fill-opacity="${dark.toFixed(2)}"`);
     });
-    o += `<defs><clipPath id="${clipId}"><polygon points="${ps([[0, 0], [W, 0], [W, D], [0, D]])}"/></clipPath></defs><g clip-path="url(#${clipId})">${floorW}</g>` + washes;
+    o += `<defs><clipPath id="${clipId}"><polygon points="${ps([[0, 0], [W, 0], [W, D], [0, D]])}"/></clipPath></defs><g clip-path="url(#${clipId})">${floorW}</g>` + washes + leaves;
 
     // Items far to near
     const refPt = (it) => {
@@ -288,12 +302,12 @@
           const a = vert ? wallPt(it.side, mid, it.z[0] + 0.1, 0.025) : wallPt(it.side, it.from + 0.1, zm, 0.025);
           const b = vert ? wallPt(it.side, mid, it.z[1] - 0.1, 0.025) : wallPt(it.side, it.to - 0.1, zm, 0.025);
           const A = P(...a), B = P(...b);
-          return wrap(`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${on ? c : "#5F5E5A"}" stroke-width="3" stroke-linecap="round"/>`, hit);
+          return wrap(`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${on ? c : dim("#5F5E5A")}" stroke-width="3" stroke-linecap="round"/>`, hit);
         }
         case "panel": {
           const q = [wallPt(it.side, it.from, it.z[0]), wallPt(it.side, it.to, it.z[0]), wallPt(it.side, it.to, it.z[1]), wallPt(it.side, it.from, it.z[1])];
           const zm = (it.z[0] + it.z[1]) / 2;
-          let inner = poly(q, on ? c : "#888780", 'stroke="#5F5E5A" stroke-width=".6"');
+          let inner = poly(q, on ? c : dim("#888780"), 'stroke="#5F5E5A" stroke-width=".6"');
           [(it.from * 2 + it.to) / 3, (it.from + it.to * 2) / 3].forEach((m) => { const A = P(...wallPt(it.side, m, it.z[0])), B = P(...wallPt(it.side, m, it.z[1])); inner += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#5F5E5A" stroke-width=".6"/>`; });
           const A = P(...wallPt(it.side, it.from, zm)), B = P(...wallPt(it.side, it.to, zm));
           inner += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#5F5E5A" stroke-width=".6"/>`;
@@ -303,9 +317,9 @@
           const [x, y] = it.at, h = Number(it.h || 1.55);
           const b = pt(x, y, 0), t = pt(x, y, h);
           return wrap(`<rect x="${t[0] - 12}" y="${t[1] - 20}" width="24" height="${b[1] - t[1] + 26}" fill="transparent"/>
-            <ellipse cx="${b[0]}" cy="${b[1]}" rx="6" ry="3" fill="#444441"/><line x1="${b[0]}" y1="${b[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#444441" stroke-width="1.6"/>
+            <ellipse cx="${b[0]}" cy="${b[1]}" rx="6" ry="3" fill="#444441"/><line x1="${b[0]}" y1="${b[1]}" x2="${t[0]}" y2="${t[1]}" stroke="${dim("#444441")}" stroke-width="1.6"/>
             ${on ? `<circle cx="${t[0]}" cy="${t[1] - 7}" r="16" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.35)}"/>` : ""}
-            <circle cx="${t[0]}" cy="${t[1] - 7}" r="8" fill="${on ? "#FAEEDA" : "#D3D1C7"}" stroke="#888780" stroke-width=".6"/>`);
+            <circle cx="${t[0]}" cy="${t[1] - 7}" r="8" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "table_lamp": {
           const [x, y, z] = [it.at[0], it.at[1], Number(it.at[2] || 0.75)];
@@ -313,19 +327,19 @@
           return wrap(`<rect x="${b[0] - 10}" y="${top[1] - 6}" width="20" height="${b[1] - top[1] + 10}" fill="transparent"/>
             ${on ? `<circle cx="${t[0]}" cy="${(Number(t[1]) + Number(top[1])) / 2}" r="12" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}
             <ellipse cx="${b[0]}" cy="${b[1]}" rx="4" ry="2" fill="#444441"/><line x1="${b[0]}" y1="${b[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#444441" stroke-width="1.4"/>
-            <path d="M${t[0] - 7} ${t[1]} L${top[0] - 4} ${top[1]} L${Number(top[0]) + 4} ${top[1]} L${Number(t[0]) + 7} ${t[1]} Z" fill="${on ? "#FAEEDA" : "#D3D1C7"}" stroke="#888780" stroke-width=".6"/>`);
+            <path d="M${t[0] - 7} ${t[1]} L${top[0] - 4} ${top[1]} L${Number(top[0]) + 4} ${top[1]} L${Number(t[0]) + 7} ${t[1]} Z" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "downlights": {
           let inner = "";
           (it.points || []).forEach((p) => {
             const q = pt(p[0], p[1], H - 0.02);
-            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="10" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="7" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.45)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="4" ry="2.2" fill="${on ? "#FAEEDA" : "#888780"}" stroke="#5F5E5A" stroke-width=".5"/>`;
+            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="10" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="7" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.45)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="4" ry="2.2" fill="${on ? "#FAEEDA" : dim("#888780")}" stroke="#5F5E5A" stroke-width=".5"/>`;
           });
           return wrap(inner);
         }
         case "ceiling": {
           const q = pt(it.at[0], it.at[1], H - 0.05);
-          return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="10" ry="5" fill="${on ? "#FAEEDA" : "#D3D1C7"}" stroke="#888780" stroke-width=".6"/>`);
+          return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="10" ry="5" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "pendant": {
           let inner = "";
@@ -333,18 +347,18 @@
             const top = pt(p[0], p[1], H), bot = pt(p[0], p[1], Number(it.drop || 1.6));
             inner += `<rect x="${bot[0] - 10}" y="${top[1]}" width="20" height="${bot[1] - top[1] + 12}" fill="transparent"/><line x1="${top[0]}" y1="${top[1]}" x2="${bot[0]}" y2="${bot[1]}" stroke="#5F5E5A" stroke-width=".8"/>
               ${on ? `<circle cx="${bot[0]}" cy="${Number(bot[1]) + 3}" r="11" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}
-              <path d="M${bot[0] - 7} ${Number(bot[1]) + 5} Q${bot[0]} ${bot[1] - 6} ${Number(bot[0]) + 7} ${Number(bot[1]) + 5} Z" fill="${on ? "#EF9F27" : "#5F5E5A"}"/>
-              <ellipse cx="${bot[0]}" cy="${Number(bot[1]) + 5}" rx="7" ry="1.6" fill="${on ? "#FAEEDA" : "#888780"}"/>`;
+              <path d="M${bot[0] - 7} ${Number(bot[1]) + 5} Q${bot[0]} ${bot[1] - 6} ${Number(bot[0]) + 7} ${Number(bot[1]) + 5} Z" fill="${on ? "#EF9F27" : dim("#5F5E5A")}"/>
+              <ellipse cx="${bot[0]}" cy="${Number(bot[1]) + 5}" rx="7" ry="1.6" fill="${on ? "#FAEEDA" : dim("#888780")}"/>`;
           });
           return wrap(inner);
         }
         case "spot": {
           const a = pt(it.at[0], it.at[1], Number(it.at[2] || 2.2));
-          return wrap(`<circle cx="${a[0]}" cy="${a[1]}" r="9" fill="transparent"/><circle cx="${a[0]}" cy="${a[1]}" r="2.6" fill="${on ? "#FAEEDA" : "#5F5E5A"}" stroke="${on ? c : "#444441"}" stroke-width="1"/>`);
+          return wrap(`<circle cx="${a[0]}" cy="${a[1]}" r="9" fill="transparent"/><circle cx="${a[0]}" cy="${a[1]}" r="2.6" fill="${on ? "#FAEEDA" : dim("#5F5E5A")}" stroke="${on ? c : dim("#444441")}" stroke-width="1"/>`);
         }
         case "strip": {
           const a = P(...it.from), b = P(...it.to);
-          return wrap(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="14"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${on ? c : "#5F5E5A"}" stroke-width="2.2" stroke-linecap="round"/>`);
+          return wrap(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="14"/><line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${on ? c : dim("#5F5E5A")}" stroke-width="2.2" stroke-linecap="round"/>`);
         }
         case "tetris": {
           const [x, y] = it.at, z = Number(it.at[2] || 0), u = 0.12;
@@ -356,15 +370,15 @@
         case "tree": {
           const [x, y] = it.at, z = Number(it.at[2] || 0);
           const b1 = pt(x - 0.15, y, z), b2 = pt(x + 0.15, y, z), tp = pt(x, y, z + 0.5);
-          return wrap(`<circle cx="${tp[0]}" cy="${Number(tp[1]) + 8}" r="11" fill="transparent"/><polygon points="${b1.join(",")} ${b2.join(",")} ${tp.join(",")}" fill="${on ? "#639922" : "#5F5E5A"}"/><circle cx="${tp[0]}" cy="${tp[1]}" r="2.4" fill="${on ? "#FAC775" : "#888780"}"/>`);
+          return wrap(`<circle cx="${tp[0]}" cy="${Number(tp[1]) + 8}" r="11" fill="transparent"/><polygon points="${b1.join(",")} ${b2.join(",")} ${tp.join(",")}" fill="${on ? "#639922" : dim("#5F5E5A")}"/><circle cx="${tp[0]}" cy="${tp[1]}" r="2.4" fill="${on ? "#FAC775" : dim("#888780")}"/>`);
         }
         case "projector": {
           const b = pt(it.at[0], it.at[1], 0);
-          return wrap(`<circle cx="${b[0]}" cy="${b[1] - 6}" r="12" fill="transparent"/><ellipse cx="${b[0]}" cy="${b[1] - 4}" rx="7" ry="5" fill="${on ? "#7F77DD" : "#5F5E5A"}"/><circle cx="${b[0]}" cy="${b[1] - 7}" r="2" fill="${on ? "#CECBF6" : "#888780"}"/>`);
+          return wrap(`<circle cx="${b[0]}" cy="${b[1] - 6}" r="12" fill="transparent"/><ellipse cx="${b[0]}" cy="${b[1] - 4}" rx="7" ry="5" fill="${on ? "#7F77DD" : dim("#5F5E5A")}"/><circle cx="${b[0]}" cy="${b[1] - 7}" r="2" fill="${on ? "#CECBF6" : dim("#888780")}"/>`);
         }
         case "plant": {
           const b = pt(it.at[0], it.at[1], 0);
-          return `<rect x="${b[0] - 4}" y="${b[1] - 7}" width="8" height="7" fill="#854F0B"/><ellipse cx="${b[0]}" cy="${b[1] - 17}" rx="7" ry="11" fill="#639922"/>`;
+          return `<rect x="${b[0] - 4}" y="${b[1] - 7}" width="8" height="7" fill="${dim("#854F0B")}"/><ellipse cx="${b[0]}" cy="${b[1] - 17}" rx="7" ry="11" fill="${dim("#639922")}"/>`;
         }
       }
       return "";
