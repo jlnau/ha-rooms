@@ -90,7 +90,7 @@
       const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - dark) + k * dark));
       return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
     };
-    let leaves = "";
+    const leaves = [];
 
     // Box with correct face order for the view
     const box = (x, y, z, col) => {
@@ -123,22 +123,21 @@
       const open = opOpen(op);
       const quad = (t0, t1, z0, z1, off = 0) => [wallPt(side, t0, z0, off), wallPt(side, t1, z0, off), wallPt(side, t1, z1, off), wallPt(side, t0, z1, off)];
       const line = (p0, p1, col, w, extra = "") => { const A = P(...p0), B = P(...p1); return `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="${col}" stroke-width="${w}" ${extra}/>`; };
-      // Door leaf swung 60 degrees into the room, hinged at whichever end shows it best at this viewing angle.
-      // It is drawn after the dimming layer (see "leaves") so it is shaded like the furniture.
+      // Door leaf swung 60 degrees into the room. It hinges at the end nearer a corner, unless the
+      // opening says otherwise (hinge: "start" or "end"). It is sorted with the furniture by depth,
+      // so whatever is nearer the viewer is drawn in front.
       const leaf = () => {
         const len = Math.min(L, 1.0), ang = Math.PI / 3, ca = len * Math.cos(ang), off = 0.03 + len * Math.sin(ang);
-        const opts = [[a, a + ca], [b, b - ca]].map(([h, t]) => {
-          const p0 = wallPt(side, h, 0, 0.03), p1 = wallPt(side, t, 0, off);
-          const [u0, v0] = T(p0[0], p0[1]), [u1, v1] = T(p1[0], p1[1]);
-          return { h, t, w: Math.abs((u1 - v1) - (u0 - v0)) };
-        });
-        const { h, t } = opts[0].w >= opts[1].w ? opts[0] : opts[1];
+        const sideLenNow = side === "n" || side === "s" ? W : D;
+        const atStart = op.hinge === "start" ? true : op.hinge === "end" ? false : a <= sideLenNow - b;
+        const h = atStart ? a : b, t = atStart ? a + ca : b - ca;
         const base = [wallPt(side, h, sill, 0.03), wallPt(side, t, sill, off)];
         const A = P(...base[0]), B = P(...base[1]);
-        leaves += (op.entity ? `<g data-m="${esc(op.entity)}">` : "<g>") +
+        const svg = (op.entity ? `<g data-m="${esc(op.entity)}">` : "<g>") +
           `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="#2C2C2A" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>` +
           poly([base[0], base[1], wallPt(side, t, head, off), wallPt(side, h, head, 0.03)], dim("#BA7517"), `stroke="${dim("#854F0B")}" stroke-width=".6"`) +
           poly([wallPt(side, h, head, 0.03), wallPt(side, t, head, off), wallPt(side, t, head + 0.04, off), wallPt(side, h, head + 0.04, 0.03)], dim("#D3D1C7")) + "</g>";
+        leaves.push({ d: Math.max(depth(base[0][0], base[0][1]), depth(base[1][0], base[1][1])), svg });
         return "";
       };
       const wrap = (inner) => (op.entity ? `<g data-m="${esc(op.entity)}" data-n="${esc(op.name || (st(op.entity) && st(op.entity).attributes.friendly_name) || op.entity)}">${inner}</g>` : inner);
@@ -230,7 +229,7 @@
     backSides.forEach((side) => {
       o += poly([sidePt(side, 0, 0), sidePt(side, sideLen(side), 0), sidePt(side, sideLen(side), H), sidePt(side, 0, H)], "#2C2C2A", `fill-opacity="${dark.toFixed(2)}"`);
     });
-    o += `<defs><clipPath id="${clipId}"><polygon points="${ps([[0, 0], [W, 0], [W, D], [0, D]])}"/></clipPath></defs><g clip-path="url(#${clipId})">${floorW}</g>` + washes + leaves;
+    o += `<defs><clipPath id="${clipId}"><polygon points="${ps([[0, 0], [W, 0], [W, D], [0, D]])}"/></clipPath></defs><g clip-path="url(#${clipId})">${floorW}</g>` + washes;
 
     // Items far to near
     const refPt = (it) => {
@@ -247,9 +246,8 @@
       const r = refPt(it);
       return depth(r[0], r[1]) + (it.at && it.at[2] > 0 ? 20 : 0);
     };
-    items.filter((it) => it.type !== "rug").sort((a, b) => order(a) - order(b)).forEach((it) => {
-      o += drawItem(it);
-    });
+    items.filter((it) => it.type !== "rug").map((it) => ({ d: order(it), svg: drawItem(it) }))
+      .concat(leaves).sort((a, b) => a.d - b.d).forEach((x) => { o += x.svg; });
 
     function drawItem(it) {
       const on = it.entity ? isOn(it.entity) : false;

@@ -294,7 +294,7 @@
           <input type="number" step="0.05" data-room="open" data-k="${i}.sill" value="${op.sill || 0}" title="Bottom height">
           <input type="number" step="0.05" data-room="open" data-k="${i}.head" value="${op.head || 2.1}" title="Top height">
           <button data-a="delopen" data-k="${i}" title="Remove">✕</button></div>
-          <div class="row"><input list="sensors" data-room="open" data-k="${i}.entity" value="${esc(op.entity || "")}" placeholder="Door or window sensor (optional)" title="Sensor that says whether it's open"></div>`).join("");
+          <div class="row">${op.kind === "door" ? `<select data-room="open" data-k="${i}.hinge" title="Which end the door hinges on">${[["", "Hinge: nearest corner"], ["start", "Hinge: west or north end"], ["end", "Hinge: east or south end"]].map(([k, v]) => `<option value="${k}" ${(op.hinge || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}<input list="sensors" data-room="open" data-k="${i}.entity" value="${esc(op.entity || "")}" placeholder="Door or window sensor (optional)" title="Sensor that says whether it's open"></div>`).join("");
       const extra = rm.extra.map((e, i) => `<div class="row"><span>${esc((this._st(e) && this._st(e).attributes.friendly_name) || e)} <span class="ent">${esc(e)}</span></span><button data-a="delextra" data-k="${i}">✕</button></div>`).join("");
       return `<div class="card"><details open><summary>Room</summary>
         <div class="fields">
@@ -599,7 +599,8 @@
         segs[k][idx] = idx === 2 ? t.value : r2(clamp(Number(t.value), 0, this._len(t.dataset.s)));
       } else if (r === "open") {
         const [k, f] = t.dataset.k.split(".");
-        if (f === "entity") { const v = t.value.trim(); if (v) rm.openings[Number(k)].entity = v; else delete rm.openings[Number(k)].entity; }
+        if (f === "hinge") { if (t.value) rm.openings[Number(k)].hinge = t.value; else delete rm.openings[Number(k)].hinge; }
+        else if (f === "entity") { const v = t.value.trim(); if (v) rm.openings[Number(k)].entity = v; else delete rm.openings[Number(k)].entity; }
         else rm.openings[Number(k)][f] = t.tagName === "SELECT" ? t.value : Number(t.value);
       } else if (r === "outdoor") {
         rm.outdoor = t.checked || undefined;
