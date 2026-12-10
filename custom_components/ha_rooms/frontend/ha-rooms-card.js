@@ -101,6 +101,55 @@
     const boxDepth = (b) => Math.max(depth(b.x[0], b.y[0]), depth(b.x[1], b.y[0]), depth(b.x[0], b.y[1]), depth(b.x[1], b.y[1]));
     const parts = (list) => list.map((b) => ({ ...b, d: boxDepth(b) + b.z[0] * 0.001 })).sort((a, b) => a.d - b.d).map((b) => box(b.x, b.y, b.z, b.col)).join("");
 
+    // Doors and windows; an opening with a sensor shows whether it is open.
+    const opOpen = (op) => {
+      const s = op.entity && st(op.entity);
+      if (!s || s.state === "unavailable" || s.state === "unknown") return null;
+      if (op.entity.startsWith("cover.")) return ["open", "opening", "closing"].includes(s.state) || (s.attributes && s.attributes.current_position > 0);
+      return s.state === "on";
+    };
+    const OPEN_COL = "#D85A30";
+    function drawOpening(op, side, front) {
+      const sill = Number(op.sill || 0), head = Number(op.head || 2.1);
+      const a = Math.min(op.from, op.to), b = Math.max(op.from, op.to), L = b - a;
+      const open = opOpen(op);
+      const quad = (t0, t1, z0, z1, off = 0) => [wallPt(side, t0, z0, off), wallPt(side, t1, z0, off), wallPt(side, t1, z1, off), wallPt(side, t0, z1, off)];
+      const line = (p0, p1, col, w, extra = "") => { const A = P(...p0), B = P(...p1); return `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="${col}" stroke-width="${w}" ${extra}/>`; };
+      const leaf = () => poly([wallPt(side, a, sill, 0.03), wallPt(side, a, sill, Math.min(L, 1.0)), wallPt(side, a, head, Math.min(L, 1.0)), wallPt(side, a, head, 0.03)], "#BA7517", 'fill-opacity=".9" stroke="#854F0B" stroke-width=".6"');
+      const wrap = (inner) => (op.entity ? `<g data-m="${esc(op.entity)}" data-n="${esc(op.name || (st(op.entity) && st(op.entity).attributes.friendly_name) || op.entity)}">${inner}</g>` : inner);
+      if (front) {
+        let inner = line(wallPt(side, a, 0.13, 0), wallPt(side, b, 0.13, 0), open ? OPEN_COL : "#888780", 3, 'stroke-linecap="round"');
+        if (open && op.kind === "door" && L <= 2.5) inner += leaf();
+        return wrap(inner);
+      }
+      const g = op.kind === "screen" ? "#9FE1CB" : op.kind === "door" ? "#BA7517" : "#B5D4F4";
+      let inner = "";
+      if (op.kind === "door") {
+        if (open) {
+          inner += poly(quad(a, b, sill, head, 0.005), "#2C2C2A", 'fill-opacity=".45"');
+          if (L > 2.5) inner += poly(quad(a, b, head - 0.18, head, 0.02), "#888780", 'stroke="#5F5E5A" stroke-width=".6"');
+          else inner += leaf();
+        } else {
+          inner += poly(quad(a, b, sill, head, 0.005), g, 'fill-opacity=".7" stroke="#5F5E5A" stroke-width=".8"');
+          if (L <= 2.5) { const k = P(...wallPt(side, b - 0.1, 1.0, 0.02)); inner += `<circle cx="${k[0].toFixed(1)}" cy="${k[1].toFixed(1)}" r="1.4" fill="#444441"/>`; }
+        }
+      } else {
+        const m = a + L * (op.split || 0.5);
+        if ((op.kind === "slider" || op.kind === "screen") && open) {
+          inner += poly(quad(a, m, sill, head, 0.005), "#2C2C2A", 'fill-opacity=".35" stroke="#5F5E5A" stroke-width=".8"');
+          inner += poly(quad(m, b, sill, head, 0.005), g, 'fill-opacity=".85" stroke="#5F5E5A" stroke-width=".8"');
+          const m2 = m + Math.min(0.12, (b - m) / 4);
+          inner += line(wallPt(side, m2, sill, 0.01), wallPt(side, m2, head, 0.01), "#5F5E5A", 1.2);
+          inner += line(wallPt(side, a, sill + 0.01, 0.01), wallPt(side, m, sill + 0.01, 0.01), OPEN_COL, 2.4);
+        } else {
+          inner += poly(quad(a, b, sill, head, 0.005), g, 'fill-opacity=".85" stroke="#5F5E5A" stroke-width=".8"');
+          if (op.kind === "slider" || op.kind === "screen") inner += line(wallPt(side, m, sill, 0.01), wallPt(side, m, head, 0.01), "#5F5E5A", 1.2);
+          if (open && op.kind === "window") inner += line(wallPt(side, a, sill, 0.01), wallPt(side, b, sill, 0.01), OPEN_COL, 2.4);
+        }
+      }
+      return wrap(inner);
+    }
+
     let o = "";
     o += poly([[0, 0], [W, 0], [W, D], [0, D]], room.outdoor ? "#B4B2A9" : room.floor || "#D3C3A5");
     if (room.outdoor) for (let gx = 0.5; gx < W; gx += 0.5) o += `<polyline points="${ps([[gx, 0], [gx, D]])}" fill="none" stroke="#888780" stroke-width=".4"/>`;
@@ -113,21 +162,14 @@
         if (k === "wall") o += poly([sidePt(side, a, 0), sidePt(side, b, 0), sidePt(side, b, H), sidePt(side, a, H)], wallFill(side), 'stroke="#888780" stroke-width=".5"');
         else o += `<polyline points="${ps([sidePt(side, a, 0), sidePt(side, b, 0)])}" fill="none" stroke="#5F5E5A" stroke-width="1" stroke-dasharray="3 3"/>`;
       });
-      (room.openings || []).filter((op) => op.side === side).forEach((op) => {
-        const g = op.kind === "screen" ? "#9FE1CB" : op.kind === "door" ? "#BA7517" : "#B5D4F4";
-        const sill = Number(op.sill || 0), head = Number(op.head || 2.1);
-        o += poly([sidePt(side, op.from, sill), sidePt(side, op.to, sill), sidePt(side, op.to, head), sidePt(side, op.from, head)], g, `fill-opacity="${op.kind === "door" ? ".7" : ".85"}" stroke="#5F5E5A" stroke-width=".8"`);
-        if (op.kind === "slider" || op.kind === "screen") {
-          const m = op.from + (op.to - op.from) * (op.split || 0.5);
-          o += `<polyline points="${ps([sidePt(side, m, sill), sidePt(side, m, head)])}" fill="none" stroke="#5F5E5A" stroke-width="1.2"/>`;
-        }
-      });
+      (room.openings || []).filter((op) => op.side === side).forEach((op) => { o += drawOpening(op, side, false); });
     });
     ["n", "e", "s", "w"].filter((x) => !backSides.includes(x)).forEach((side) => {
       segsOf(side).forEach(([a, b, k]) => {
         if (k === "wall") o += poly([sidePt(side, a, 0), sidePt(side, b, 0), sidePt(side, b, 0.12), sidePt(side, a, 0.12)], "#5F5E5A");
         else o += `<polyline points="${ps([sidePt(side, a, 0), sidePt(side, b, 0)])}" fill="none" stroke="#5F5E5A" stroke-width="1" stroke-dasharray="3 3"/>`;
       });
+      (room.openings || []).filter((op) => op.side === side && op.entity).forEach((op) => { o += drawOpening(op, side, true); });
     });
 
     // Light washes
@@ -346,6 +388,7 @@
       const s = new Set();
       (room.items || []).forEach((i) => i.entity && s.add(i.entity));
       (room.extra || []).forEach((e) => s.add(e));
+      (room.openings || []).forEach((op) => op.entity && s.add(op.entity));
       return [...s];
     }
     _st(e) { return e && this._hass ? this._hass.states[e] : null; }
@@ -371,7 +414,7 @@
         .t{font-size:16px;font-weight:500;color:var(--primary-text-color)}
         .c{font-size:13px;color:var(--secondary-text-color)}
         svg{display:block;width:100%;height:auto;user-select:none;-webkit-user-select:none}
-        [data-e]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+        [data-e],[data-m]{cursor:pointer;-webkit-tap-highlight-color:transparent}
         .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px}
         .chip{display:flex;align-items:center;gap:6px;border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);border-radius:16px;padding:5px 10px;font:inherit;font-size:12px}
         .chip.on{border-color:var(--state-light-active-color,#ffb300)}
@@ -383,6 +426,10 @@
     }
     _bind() {
       const msg = this.shadowRoot.getElementById("msg");
+      this.shadowRoot.querySelectorAll("[data-m]").forEach((el) => {
+        el.style.cursor = "pointer";
+        el.addEventListener("click", (e) => { e.stopPropagation(); this._more(el.dataset.m); });
+      });
       this.shadowRoot.querySelectorAll("[data-e]").forEach((el) => {
         let timer = null, held = false;
         const ent = el.dataset.e;

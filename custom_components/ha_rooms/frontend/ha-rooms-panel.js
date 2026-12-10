@@ -259,6 +259,12 @@
         .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
         .map((s) => `<option value="${s.entity_id}">${this.HR.esc(s.attributes.friendly_name || "")}</option>`).join("");
       this.shadowRoot.appendChild(dl);
+      const dl2 = document.createElement("datalist");
+      dl2.id = "sensors";
+      dl2.innerHTML = Object.values(this._hass.states).filter((s) => /^(binary_sensor|cover)\./.test(s.entity_id) && (s.entity_id.startsWith("cover.") || ["door", "window", "opening", "garage_door"].includes(s.attributes.device_class) || /door|window|contact/.test(s.entity_id)))
+        .sort((a, b) => a.entity_id.localeCompare(b.entity_id))
+        .map((s) => `<option value="${s.entity_id}">${this.HR.esc(s.attributes.friendly_name || "")}</option>`).join("");
+      this.shadowRoot.appendChild(dl2);
     }
 
     _renderPreviewOnly() {
@@ -287,7 +293,8 @@
           <input type="number" step="0.05" data-room="open" data-k="${i}.to" value="${op.to}" title="Ends at">
           <input type="number" step="0.05" data-room="open" data-k="${i}.sill" value="${op.sill || 0}" title="Bottom height">
           <input type="number" step="0.05" data-room="open" data-k="${i}.head" value="${op.head || 2.1}" title="Top height">
-          <button data-a="delopen" data-k="${i}" title="Remove">✕</button></div>`).join("");
+          <button data-a="delopen" data-k="${i}" title="Remove">✕</button></div>
+          <div class="row"><input list="sensors" data-room="open" data-k="${i}.entity" value="${esc(op.entity || "")}" placeholder="Door or window sensor (optional)" title="Sensor that says whether it's open"></div>`).join("");
       const extra = rm.extra.map((e, i) => `<div class="row"><span>${esc((this._st(e) && this._st(e).attributes.friendly_name) || e)} <span class="ent">${esc(e)}</span></span><button data-a="delextra" data-k="${i}">✕</button></div>`).join("");
       return `<div class="card"><details open><summary>Room</summary>
         <div class="fields">
@@ -301,7 +308,7 @@
           <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="outdoor" ${rm.outdoor ? "checked" : ""}>Outdoor area</label>
         </div></details></div>
         <div class="card"><details><summary>Walls</summary><div class="hint">Each side is a wall unless you split it and mark part of it open, for example where it opens into the next room.</div>${sideRows}</details></div>
-        <div class="card"><details><summary>Windows and doors (${rm.openings.length})</summary><div class="hint">Side, type, starts at, ends at (metres along the side, from its west or north end), bottom height, top height.</div>${openRows}<button data-a="addopen">+ Add a window or door</button></details></div>
+        <div class="card"><details><summary>Windows and doors (${rm.openings.length})</summary><div class="hint">Side, type, starts at, ends at (metres along the side, from its west or north end), bottom height, top height. Add a door or window sensor and it shows open or closed.</div>${openRows}<button data-a="addopen">+ Add a window or door</button></details></div>
         <div class="card"><details><summary>Other lights in the room (${rm.extra.length})</summary><div class="hint">Lights that aren't drawn show as buttons under the room.</div>${extra}
           <div class="row"><input list="ents" id="newextra" placeholder="light.example"><button data-a="addextra">Add</button></div></details></div>`;
     }
@@ -373,7 +380,9 @@
       }));
       rm.openings.forEach((op) => {
         const A = sp(op.side, op.from), B = sp(op.side, op.to);
-        const col = op.kind === "door" ? "#BA7517" : op.kind === "screen" ? "#1D9E75" : "#378ADD";
+        const ost = op.entity && this._st(op.entity);
+        const isOpen = ost && (op.entity.startsWith("cover.") ? ["open", "opening", "closing"].includes(ost.state) : ost.state === "on");
+        const col = isOpen ? "#D85A30" : op.kind === "door" ? "#BA7517" : op.kind === "screen" ? "#1D9E75" : "#378ADD";
         g += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${col}" stroke-width=".1"/>`;
       });
       const selCol = "var(--primary-color)";
@@ -590,7 +599,8 @@
         segs[k][idx] = idx === 2 ? t.value : r2(clamp(Number(t.value), 0, this._len(t.dataset.s)));
       } else if (r === "open") {
         const [k, f] = t.dataset.k.split(".");
-        rm.openings[Number(k)][f] = t.tagName === "SELECT" ? t.value : Number(t.value);
+        if (f === "entity") { const v = t.value.trim(); if (v) rm.openings[Number(k)].entity = v; else delete rm.openings[Number(k)].entity; }
+        else rm.openings[Number(k)][f] = t.tagName === "SELECT" ? t.value : Number(t.value);
       } else if (r === "outdoor") {
         rm.outdoor = t.checked || undefined;
       } else if (r === "size.0" || r === "size.1") {
