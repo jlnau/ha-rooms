@@ -540,32 +540,9 @@
       <polygon points="${hull.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}" fill="#05070f" fill-opacity="${ambient}" mask="url(#${gid}m)" pointer-events="none"/>
       <g pointer-events="none" style="mix-blend-mode:screen">${glows}</g><g pointer-events="none">${stars}</g>${offMarkers()}`;
 
-    // A light that is off sits under the darkness, so give it a small marker drawn above it: that is where to tap.
+    // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
-      let m = "";
-      const dot = (x, y) => {
-        m += `<g pointer-events="none"><circle cx="${f1(x)}" cy="${f1(y)}" r="9" fill="#05070f" fill-opacity=".55" stroke="#E6E3D8" stroke-opacity=".85" stroke-width="1.2"/>
-          <path d="M${f1(x - 2.6)} ${f1(y + 3.4)} h5.2 M${f1(x - 1.8)} ${f1(y + 5.4)} h3.6" stroke="#E6E3D8" stroke-opacity=".9" stroke-width="1" stroke-linecap="round" fill="none"/>
-          <path d="M${f1(x - 2.2)} ${f1(y + 3.2)} C${f1(x - 5)} ${f1(y - 0.5)} ${f1(x - 3.2)} ${f1(y - 5.2)} ${f1(x)} ${f1(y - 5.2)} C${f1(x + 3.2)} ${f1(y - 5.2)} ${f1(x + 5)} ${f1(y - 0.5)} ${f1(x + 2.2)} ${f1(y + 3.2)} Z" fill="none" stroke="#E6E3D8" stroke-opacity=".9" stroke-width="1"/></g>`;
-      };
-      items.forEach((it) => {
-        if (!HR.LIGHT_TYPES.includes(it.type) || !it.entity || isOn(it.entity)) return;
-        const at = (x, y, z) => { const q = P(x, y, z); dot(q[0], q[1]); };
-        const mid = (a, b) => (a + b) / 2;
-        switch (it.type) {
-          case "ceiling": at(it.at[0], it.at[1], H - 0.05); break;
-          case "downlights": (it.points || []).forEach((p) => at(p[0], p[1], H - 0.02)); break;
-          case "pendant": (it.points || []).forEach((p) => at(p[0], p[1], Number(it.drop || 1.6))); break;
-          case "spot": at(it.at[0], it.at[1], Number(it.at[2] || 2.2)); break;
-          case "floor_lamp": at(it.at[0], it.at[1], Number(it.h || 1.55) + 0.1); break;
-          case "table_lamp": at(it.at[0], it.at[1], Number(it.at[2] || 0.75) + 0.45); break;
-          case "strip": { const a = it.from, b = it.to; at(mid(a[0], b[0]), mid(a[1], b[1]), mid(a[2], b[2])); break; }
-          case "glow": case "panel": { const w = wallPt(it.side, mid(it.from, it.to), mid(it.z[0], it.z[1])); at(w[0], w[1], w[2]); break; }
-          case "tetris": case "tree": at(it.at[0], it.at[1], Number(it.at[2] || 0) + 0.3); break;
-          case "projector": at(it.at[0], it.at[1], 0.15); break;
-        }
-      });
-      return m;
+      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !isOn(it.entity)).map(drawItem).join("");
     }
 
     function drawItem(it) {
