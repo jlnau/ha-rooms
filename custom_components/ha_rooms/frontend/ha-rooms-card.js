@@ -104,6 +104,10 @@
         <path d="M-0.15-0.22C-0.2-0.05-0.1 0.03-0.05 0.1" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="0.04" stroke-linecap="round"/>
         <rect x="-0.11" y="0.235" width="0.22" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.1" y="0.315" width="0.2" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.08" y="0.395" width="0.16" height="0.06" rx="0.03" fill="url(#${id}b)"/><path d="M-0.04 0.465h0.08l-0.04 0.05Z" fill="#55534E"/></g>`;
     };
+  HR.pickWeather = (h) => {
+    const ids = Object.keys((h && h.states) || {}).filter((i) => i.startsWith("weather."));
+    return ids.includes("weather.holt") ? "weather.holt" : ids.find((i) => !/hourly/.test(i)) || "weather.holt";
+  };
   HR.LIGHT_TYPES = ["glow", "panel", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
 
   // ---------- Renderer ----------
@@ -143,7 +147,25 @@
     const onCount = lights.filter(isOn).length;
     const sun = st("sun.sun");
     // The whole scene is darkened by one overlay; lights that are on cut soft holes in it (see the lighting block below).
-    const ambient = sun && sun.state === "above_horizon" ? 0.58 : 0.92;
+    // Daylight: how high the sun is, how much cloud is in the way (the room's weather entity), and then, per
+    // window, how much the blinds let through (see the daylight block further down).
+    const elev = sun && sun.attributes && sun.attributes.elevation != null ? Number(sun.attributes.elevation) : sun && sun.state === "above_horizon" ? 30 : -20;
+    const azim = sun && sun.attributes && sun.attributes.azimuth != null ? Number(sun.attributes.azimuth) : 180;
+    const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const dayLevel = smooth(-3, 25, elev);
+    const wxId = room.weather || ctx.weather || "weather.holt";
+    const wxs = st(wxId);
+    // [diffuse light, direct sun] left after the weather, 0 to 1 each.
+    const wxk = (() => {
+      if (!wxs || /^(unavailable|unknown)$/.test(wxs.state)) return [1, 1];
+      const base = { sunny: [1, 1], "clear-night": [1, 1], windy: [0.95, 0.8], "windy-variant": [0.75, 0.5], partlycloudy: [0.8, 0.55], cloudy: [0.55, 0.1], fog: [0.45, 0.05], lightning: [0.4, 0], rainy: [0.4, 0], pouring: [0.3, 0], "lightning-rainy": [0.3, 0], hail: [0.35, 0], snowy: [0.5, 0], "snowy-rainy": [0.4, 0], exceptional: [0.5, 0.1] }[wxs.state] || [0.7, 0.4];
+      const cov = Number(wxs.attributes && wxs.attributes.cloud_coverage);
+      if (Number.isFinite(cov) && /^(sunny|partlycloudy|cloudy|windy|windy-variant)$/.test(wxs.state)) return [Math.max(0.4, 1 - 0.6 * cov / 100), Math.max(0, Math.min(1, (80 - cov) / 60))];
+      return base;
+    })();
+    const dayOn = room.daylight !== false;
+    const day = dayOn ? dayLevel : 0;
+    let ambient = sun && !dayOn ? 0.92 : 0.92 - 0.34 * dayLevel * (0.35 + 0.65 * wxk[0]);
     const dark = 0;
     // Furniture and doors get the same dimming as the walls and floor, so they don't glow in a dark room.
     const dim = (hex) => {
@@ -588,6 +610,74 @@
     // Lights with no place in the room (the "other lights" list) lift the whole room a little.
     const extraOn = (room.extra || []).filter((e) => /^(light|switch)\./.test(e) && isOn(e)).length;
     if (extraOn) blob(roomMid[0], roomMid[1], roomW * 0.8, roomH * 0.8, Math.min(0.3, extraOn * 0.07), "#FAC775", 0.05);
+    // ---- Daylight through the windows ----
+    // Each window or glass door lets in light in proportion to the weather, the sun's height and what its blinds
+    // let through. A sheer blind passes about half, a blockout almost none. When the sun is on that side of the
+    // house a patch of direct sunlight falls on the floor; otherwise the window just lifts the room a little.
+    if (day > 0.02 && !room.outdoor) {
+      const SUN = "#FFE7B0", SKY = "#E3EEFF";
+      const facing = { n: 0, e: 90, s: 180, w: 270 };
+      const inward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] };
+      let glass = 0;
+      (room.openings || []).forEach((op) => {
+        if (!["window", "slider", "screen"].includes(op.kind)) return;
+        const side = op.side, a0 = Number(op.from), b0 = Number(op.to);
+        if (!(side in facing) || !Number.isFinite(a0) || !Number.isFinite(b0)) return;
+        const a = Math.min(a0, b0), b = Math.max(a0, b0), L = b - a;
+        if (L < 0.2) return;
+        const sl = Number(op.sill || 0), hd = Number(op.head || 2.1);
+        const N = Math.max(3, Math.min(10, Math.round(L / 0.3)));
+        const trans = (f) => {
+          let t = 1;
+          (op.blinds || []).forEach((bl) => {
+            const f0 = Math.max(0, Math.min(1, Number(bl.from) || 0)), f1 = Math.max(0, Math.min(1, bl.to == null ? 1 : Number(bl.to)));
+            if (f < Math.min(f0, f1) || f > Math.max(f0, f1)) return;
+            const bs = bl.entity && st(bl.entity);
+            let pos = 100;
+            if (bs && bs.attributes && bs.attributes.current_position != null) pos = Number(bs.attributes.current_position);
+            else if (bs) pos = bs.state === "closed" ? 0 : 100;
+            // Only the part of the opening the roll has come down over is covered.
+            const dropFrac = 1 - pos / 100;
+            t *= 1 - dropFrac * (1 - (bl.type === "sheer" ? 0.5 : 0.02));
+          });
+          return t;
+        };
+        const segs = Array.from({ length: N }, (_, i) => ({ f: (i + 0.5) / N, t: trans((i + 0.5) / N) }));
+        const avg = segs.reduce((x, q) => x + q.t, 0) / N;
+        glass += L * Math.max(0.1, hd - sl) * avg;
+        if (avg < 0.03) return;
+        const n = inward[side], dirx = -Math.sin((azim * Math.PI) / 180), diry = Math.cos((azim * Math.PI) / 180);
+        const cosI = dirx * n[0] + diry * n[1];
+        const direct = cosI > 0.05 && elev > 2 ? day * wxk[1] * Math.min(1, cosI * 1.4) : 0;
+        const tanE = Math.tan((Math.max(elev, 7) * Math.PI) / 180) * 0.6;
+        const reach = (z) => Math.min(Math.max(0.3, Math.min(side === "n" || side === "s" ? D : W, 6)), z / tanE);
+        const wp = (t, z) => wallPt(side, t, z, 0.02);
+        segs.forEach((q) => {
+          const t0 = a + L * (q.f - 0.5 / N), t1 = a + L * (q.f + 0.5 / N);
+          if (q.t < 0.03) return;
+          // Skylight: a soft wash on the floor under the window, always present in daylight.
+          const sky = day * wxk[0] * q.t;
+          const m = wp((t0 + t1) / 2, 0);
+          const R = 1.0 + 1.6 * wxk[0];
+          pool(m[0] + n[0] * R * 0.7, m[1] + n[1] * R * 0.7, 0, R, Math.min(0.55, sky * 0.22), SKY, 0.1);
+          if (direct * q.t > 0.03) {
+            const k = Math.min(1, direct * q.t);
+            const proj = (t, z) => { const w = wp(t, z), r = reach(z); return [w[0] + dirx * r, w[1] + diry * r, 0]; };
+            const pts = [proj(t0, sl), proj(t1, sl), proj(t1, hd), proj(t0, hd)].map((p) => [Math.max(0, Math.min(W, p[0])), Math.max(0, Math.min(D, p[1])), 0]);
+            const pp = ps(pts);
+            holes += `<polygon points="${pp}" fill="#000" opacity="${Math.min(1, k * 0.95).toFixed(2)}" filter="url(#${gid}f)"/>`;
+            glows += `<polygon points="${pp}" fill="${SUN}" opacity="${Math.min(1, k * 0.8).toFixed(2)}" filter="url(#${gid}f)"/>`;
+          }
+        });
+      });
+      // The more open glass the room has, the lighter it is all over in the daytime.
+      const open = Math.min(1, (glass * 5) / Math.max(1, W * D));
+      ambient = Math.max(0.5, 0.92 - 0.4 * day * (0.3 + 0.7 * wxk[0]) * (0.15 + 0.85 * open));
+    } else if (room.outdoor) {
+      ambient = 0.92 - 0.36 * day * (0.35 + 0.65 * wxk[0]);
+    } else if (!dayOn) {
+      ambient = 0.92;
+    }
     const hull = (() => {
       const pts = [[0, 0], [W, 0], [W, D], [0, D]].flatMap(([x, y]) => [P(x, y, 0), P(x, y, H)]).map((q) => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -779,10 +869,12 @@
       const room = this._room();
       if (!room) { if (this._sig !== "none") { this._sig = "none"; this._render(); } return; }
       const ents = this._entities(room);
-      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") : "x"; }).join("|") + (h.states["sun.sun"] ? h.states["sun.sun"].state : "");
+      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") : "x"; }).join("|") + (() => { const sn = h.states["sun.sun"], wx = h.states[room.weather || this._wxId(h)]; return (sn ? sn.state + Math.round((sn.attributes.elevation || 0) / 2) + "/" + Math.round((sn.attributes.azimuth || 0) / 4) : "") + (wx ? wx.state + (wx.attributes.cloud_coverage != null ? wx.attributes.cloud_coverage : "") : ""); })();
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
     _room() { return this._c && HR.getRooms()[this._c.room]; }
+    // The weather entity to use when the room doesn't name one: weather.holt, else the first plain (not hourly) forecast.
+    _wxId(h) { return HR.pickWeather(h); }
     _entities(room) {
       const s = new Set();
       (room.items || []).forEach((i) => [i.entity].concat(Array.isArray(i.entities) ? i.entities : []).forEach((e) => e && s.add(e)));
@@ -799,7 +891,7 @@
         this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px;color:var(--secondary-text-color)">${waiting ? "Loading room…" : this._c && this._c.room ? "Room not found: " + esc(this._c.room) + ". Open Rooms in the sidebar to check it." : "Choose a room in the card editor."}</div></ha-card>`;
         return;
       }
-      const r = HR.renderRoom(room, { st: (e) => this._st(e), view: this._c.view });
+      const r = HR.renderRoom(room, { st: (e) => this._st(e), view: this._c.view, weather: this._c.weather_entity || this._wxId(this._hass) });
       const title = this._c.title != null && this._c.title !== "" ? this._c.title : room.name;
       const chips = (room.extra || []).filter((e) => this._st(e) && this._st(e).state !== "unavailable").map((e) => {
         const st = this._st(e), on = st.state === "on";

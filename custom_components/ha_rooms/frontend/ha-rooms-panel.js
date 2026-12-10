@@ -298,6 +298,11 @@
       dl3.innerHTML = Object.keys(this._hass.states).filter((id) => id.startsWith("cover.")).sort()
         .map((id) => `<option value="${id}">${this.HR.esc((this._hass.states[id].attributes || {}).friendly_name || "")}</option>`).join("");
       this.shadowRoot.appendChild(dl3);
+      const dl4 = document.createElement("datalist");
+      dl4.id = "weathers";
+      dl4.innerHTML = Object.keys(this._hass.states).filter((id) => id.startsWith("weather.")).sort()
+        .map((id) => `<option value="${id}">${this.HR.esc((this._hass.states[id].attributes || {}).friendly_name || "")}</option>`).join("");
+      this.shadowRoot.appendChild(dl4);
     }
 
     _renderPreviewOnly() {
@@ -339,6 +344,9 @@
           ${areas.length ? `<label class="f">Area<select data-room="area"><option value="">None</option>${areas.map((a) => `<option value="${a.area_id}" ${rm.area === a.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
           <label class="f">Floor colour<input type="color" data-room="floor" value="${rm.floor || "#D3C3A5"}"></label>
           <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="outdoor" ${rm.outdoor ? "checked" : ""}>Outdoor area</label>
+          <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="daylight" ${rm.daylight === false ? "" : "checked"}>Daylight comes in through the windows</label>
+          <label class="f">Weather entity for daylight<input list="weathers" data-room="weather" placeholder="${esc(this.HR.pickWeather(this._hass))}" value="${esc(rm.weather || "")}"></label>
+          <div class="hint">Cloud and rain dim the daylight, and closed blinds (blockout most of all) block it. Leave the weather blank to use the one shown.</div>
         </div></details></div>
         <div class="card"><details><summary>Walls</summary><div class="hint">Each side is a wall unless you split it and mark part of it open, for example where it opens into the next room.</div>${sideRows}</details></div>
         <div class="card"><details><summary>Windows and doors (${rm.openings.length})</summary><div class="hint">Side, type, starts at, ends at (metres along the side, from its west or north end), bottom height, top height. Add a door or window sensor and it shows open or closed.</div>${openRows}<button data-a="addopen">+ Add a window or door</button></details></div>
@@ -754,6 +762,10 @@
         else bl[f] = f === "layer" ? Number(t.value) : Math.round(Number(t.value) * 10000) / 10000;
       } else if (r === "outdoor") {
         rm.outdoor = t.checked || undefined;
+      } else if (r === "daylight") {
+        rm.daylight = t.checked ? undefined : false;
+      } else if (r === "weather") {
+        rm.weather = t.value.trim() || undefined;
       } else if (r === "size.0" || r === "size.1") {
         const oldW = Number(rm.size[0]), oldD = Number(rm.size[1]);
         setPath(rm, r, Math.max(0.5, r2(Number(t.value) || 0.5)));

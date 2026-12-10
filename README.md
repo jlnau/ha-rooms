@@ -67,3 +67,11 @@ Every light has a **Colour of the light** picker in the editor. A picked colour 
 ### Lights with several bulbs
 
 A light can list more bulbs (`entities: [...]` next to `entity`). It counts as on if any bulb is on, tapping it switches them all together, and the room glows in the colour of every bulb that is on.
+
+## Daylight
+
+In the daytime, windows and glass doors let light into the room. How much depends on the sun's height, the weather and the blinds:
+
+- **Weather:** each room uses `weather.holt` by default (or the first non-hourly weather entity). Change it per room under Room settings, "Weather entity for daylight". Cloud and rain dim the room and remove direct sun.
+- **Blinds:** a sheer blind lets about half the light through when closed, a blockout almost none. Part-open blinds let through the matching share.
+- **Sun patches:** when the sun is on a window's side (plan north is up), a patch of sunlight falls on the floor. Untick "Daylight comes in through the windows" in Room settings to turn this off for a room.
