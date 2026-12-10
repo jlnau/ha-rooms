@@ -669,18 +669,16 @@
         }
         h += "</div>";
       }
-      const n = Number(op.panels) || 0;
-      const fr = [[0, "0"], [0.25, "1/4"], [1 / 3, "1/3"], [0.5, "1/2"], [2 / 3, "2/3"], [0.75, "3/4"], [1, "1 (full width)"]];
-      if (n > 1) for (let k = 1; k < n; k++) if (!fr.some(([v]) => Math.abs(v - k / n) < 0.002)) fr.push([k / n, k + "/" + n]);
-      fr.sort((x, y) => x[0] - y[0]);
-      const fsel = (j, f, val) => `<select data-room="blind" data-k="${i}.${j}.${f}">${fr.map(([v, t]) => `<option value="${v}" ${Math.abs(v - val) < 0.002 ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+      // Blinds are placed by glass panel: "from panel 1 to panel 2". (Stored as fractions of the opening's width.)
+      const np = Math.max(1, Number(op.panels) || (op.kind === "slider" || op.kind === "screen" ? 2 : 1));
+      const psel = (j, f, val) => `<select data-room="blind" data-k="${i}.${j}.${f}">${Array.from({ length: np }, (_, k) => k + 1).map((k) => `<option value="${k}" ${k === val ? "selected" : ""}>${np === 1 ? "The whole opening" : "Panel " + k}</option>`).join("")}</select>`;
       (op.blinds || []).forEach((bl, j) => {
         h += `<div class="blind"><div class="row"><input list="covers" data-room="blind" data-k="${i}.${j}.entity" value="${esc(bl.entity || "")}" placeholder="Blind (cover entity)" title="${esc(bl.entity || "")}"><button data-a="delblind" data-k="${i}.${j}" title="Remove blind">✕</button></div>
           <div class="row"><select data-room="blind" data-k="${i}.${j}.type"><option value="sheer" ${bl.type === "sheer" ? "selected" : ""}>Sheer</option><option value="blockout" ${bl.type !== "sheer" ? "selected" : ""}>Blockout</option></select>
           <select data-room="blind" data-k="${i}.${j}.layer" title="Layer 1 sits against the glass">${[1, 2, 3, 4].map((k) => `<option value="${k}" ${(Number(bl.layer) || j + 1) === k ? "selected" : ""}>${k === 1 ? "Layer 1 (glass)" : "Layer " + k}</option>`).join("")}</select>
-          <span class="lbl">from</span>${fsel(j, "from", Number(bl.from) || 0)}<span class="lbl">to</span>${fsel(j, "to", bl.to == null ? 1 : Number(bl.to))}</div></div>`;
+          <span class="lbl">covers</span>${psel(j, "pfrom", Math.min(np, Math.max(1, Math.round((Number(bl.from) || 0) * np) + 1)))}${np > 1 ? `<span class="lbl">to</span>${psel(j, "pto", Math.min(np, Math.max(1, Math.round((bl.to == null ? 1 : Number(bl.to)) * np))))}` : ""}</div></div>`;
       });
-      if (op.kind !== "door") h += `<div class="row sub"><button data-a="addblind" data-k="${i}">+ Add a roller blind</button></div>${(op.blinds || []).length ? `<div class="hint sub">From and to are fractions of the opening's width, measured from its west or north end. Blinds can overlap; layer 1 sits against the glass.</div>` : ""}`;
+      if (op.kind !== "door") h += `<div class="row sub"><button data-a="addblind" data-k="${i}">+ Add a roller blind</button></div>${(op.blinds || []).length ? `<div class="hint sub">Panels are counted from the west or north end. Blinds can overlap; layer 1 sits against the glass.</div>` : ""}`;
       return h;
     }
 
@@ -732,6 +730,13 @@
         const bl = rm.openings[Number(k)].blinds[Number(j)];
         if (f === "entity") { const v = t.value.trim(); if (v) bl.entity = v; else delete bl.entity; }
         else if (f === "type") bl.type = t.value;
+        else if (f === "pfrom" || f === "pto") {
+          const op = rm.openings[Number(k)], np = Math.max(1, Number(op.panels) || (op.kind === "slider" || op.kind === "screen" ? 2 : 1));
+          let a = Math.round((Number(bl.from) || 0) * np) + 1, z = Math.round((bl.to == null ? 1 : Number(bl.to)) * np);
+          if (f === "pfrom") { a = Number(t.value); if (z < a) z = a; } else { z = Number(t.value); if (a > z) a = z; }
+          bl.from = Math.round(((a - 1) / np) * 10000) / 10000; bl.to = Math.round((z / np) * 10000) / 10000;
+          this._dirty = true; return this._renderEditor();
+        }
         else bl[f] = f === "layer" ? Number(t.value) : Math.round(Number(t.value) * 10000) / 10000;
       } else if (r === "outdoor") {
         rm.outdoor = t.checked || undefined;
