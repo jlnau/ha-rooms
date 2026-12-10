@@ -333,7 +333,7 @@
           ${isLight ? `<label class="f wide">Light or switch<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
           ${fieldHtml}
         </div>${pts}
-        <div class="acts"><button data-a="desel">Done</button><button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
+        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
     }
     static lightTypes() { return LIGHT_KEYS; }
     // Turn the earlier card's plain boxes into couch and table items, so they edit as one piece.
@@ -390,6 +390,7 @@
           g += `<g data-i="${i}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${it.color || "#B4B2A9"}" fill-opacity="${it.type === "rug" ? 0.5 : 0.85}" stroke="${stroke}" stroke-width="${sw}"/>
             <text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2}" font-size=".16" text-anchor="middle" dominant-baseline="middle" fill="#2C2C2A" pointer-events="none">${label}</text></g>`;
           if (sel) g += `<rect data-i="${i}" data-h="se" x="${x1 - 0.09}" y="${y1 - 0.09}" width=".18" height=".18" fill="${selCol}" style="cursor:nwse-resize"/>`;
+          if (sel) g += `<g data-a="rot" style="cursor:pointer"><title>Rotate 90°</title><circle cx="${x1}" cy="${y0}" r=".16" fill="${selCol}"/><text x="${x1}" y="${y0}" font-size=".22" text-anchor="middle" dominant-baseline="central" fill="#fff" pointer-events="none">↻</text></g>`;
         } else if (it.side && it.from != null) {
           const off = 0.12;
           const A = { n: [it.from, off], s: [it.from, D - off], w: [off, it.from], e: [W - off, it.from] }[it.side];
@@ -526,6 +527,7 @@
         }
         case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); return this._renderProps();
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
+        case "rot": return this._rotate(this._sel);
         case "dup": {
           const c = clone(rm.items[this._sel]);
           const sh = (arr) => arr && arr.map((v, k) => (k < 2 ? r2(v + 0.2) : v));
@@ -608,6 +610,34 @@
       this._dirty = true;
       if (r === "name") this.shadowRoot.querySelector(".bar .ttl").textContent = rm.name;
       this._renderPlan(); this._renderPreviewOnly();
+    }
+
+    // Turn the selected item a quarter turn clockwise (seen from above, north at the top).
+    _rotate(i) {
+      const rm = this._edit.room, it = rm.items[i];
+      if (!it) return;
+      const W = Number(rm.size[0]), D = Number(rm.size[1]);
+      const cw = { n: "e", e: "s", s: "w", w: "n" };
+      if (it.x && it.y) {
+        const x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y);
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0;
+        const nw = Math.min(h, W), nh = Math.min(w, D);
+        const nx0 = clamp(cx - nw / 2, 0, W - nw), ny0 = clamp(cy - nh / 2, 0, D - nh);
+        it.x = [r2(nx0), r2(nx0 + nw)];
+        it.y = [r2(ny0), r2(ny0 + nh)];
+        if (it.back) it.back = cw[it.back];
+        if (it.head) it.head = cw[it.head];
+      } else if (it.side && it.from != null) {
+        const side = cw[it.side];
+        const len = side === "n" || side === "s" ? W : D;
+        const L = Math.min(Math.abs(it.to - it.from), len);
+        const oldLen = it.side === "n" || it.side === "s" ? W : D;
+        const frac = oldLen > L ? (Math.min(it.from, it.to) / (oldLen - L)) : 0;
+        const from = r2(clamp(frac * (len - L), 0, len - L));
+        it.side = side; it.from = from; it.to = r2(from + L);
+      } else return;
+      this._dirty = true;
+      this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
     }
 
     async _save() {
