@@ -115,7 +115,18 @@
       const open = opOpen(op);
       const quad = (t0, t1, z0, z1, off = 0) => [wallPt(side, t0, z0, off), wallPt(side, t1, z0, off), wallPt(side, t1, z1, off), wallPt(side, t0, z1, off)];
       const line = (p0, p1, col, w, extra = "") => { const A = P(...p0), B = P(...p1); return `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="${col}" stroke-width="${w}" ${extra}/>`; };
-      const leaf = () => poly([wallPt(side, a, sill, 0.03), wallPt(side, a, sill, Math.min(L, 1.0)), wallPt(side, a, head, Math.min(L, 1.0)), wallPt(side, a, head, 0.03)], "#BA7517", 'fill-opacity=".9" stroke="#854F0B" stroke-width=".6"');
+      // Door leaf swung 45 degrees into the room. It hinges at whichever end keeps it facing the viewer,
+      // because at this viewing angle a leaf on the other end would be seen edge-on.
+      const leaf = () => {
+        const len = Math.min(L, 1.0), c = len * Math.SQRT1_2, off = 0.03 + c;
+        const opts = [[a, a + c], [b, b - c]].map(([h, t]) => {
+          const p0 = wallPt(side, h, 0, 0.03), p1 = wallPt(side, t, 0, off);
+          const [u0, v0] = T(p0[0], p0[1]), [u1, v1] = T(p1[0], p1[1]);
+          return { h, t, w: Math.abs((u1 - v1) - (u0 - v0)) };
+        });
+        const { h, t } = opts[0].w >= opts[1].w ? opts[0] : opts[1];
+        return poly([wallPt(side, h, sill, 0.03), wallPt(side, t, sill, off), wallPt(side, t, head, off), wallPt(side, h, head, 0.03)], "#BA7517", 'fill-opacity=".9" stroke="#854F0B" stroke-width=".6"');
+      };
       const wrap = (inner) => (op.entity ? `<g data-m="${esc(op.entity)}" data-n="${esc(op.name || (st(op.entity) && st(op.entity).attributes.friendly_name) || op.entity)}">${inner}</g>` : inner);
       if (front) {
         let inner = line(wallPt(side, a, 0.13, 0), wallPt(side, b, 0.13, 0), open ? OPEN_COL : "#888780", 3, 'stroke-linecap="round"');
