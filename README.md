@@ -75,3 +75,7 @@ In the daytime, windows and glass doors let light into the room. How much depend
 - **Weather:** each room uses `weather.holt` by default (or the first non-hourly weather entity). Change it per room under Room settings, "Weather entity for daylight". Cloud and rain dim the room and remove direct sun.
 - **Blinds:** a sheer blind lets about half the light through when closed, a blockout almost none. Part-open blinds let through the matching share.
 - **Sun patches:** when the sun is on a window's side (plan north is up), a patch of sunlight falls on the floor. Untick "Daylight comes in through the windows" in Room settings to turn this off for a room.
+
+## TV picture
+
+A TV can show what is playing on it. In the editor, select the TV and add one or more media players under "Show what is playing from these media players". The first one that is playing wins (then the first that is paused). The screen shows its cover art or picture, dimmed when paused, and a playing TV casts a cool glow on the wall and floor in front of it. Stored as `media: ["media_player.a", ...]` on the TV.

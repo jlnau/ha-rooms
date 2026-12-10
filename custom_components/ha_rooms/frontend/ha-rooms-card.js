@@ -610,6 +610,29 @@
     // Lights with no place in the room (the "other lights" list) lift the whole room a little.
     const extraOn = (room.extra || []).filter((e) => /^(light|switch)\./.test(e) && isOn(e)).length;
     if (extraOn) blob(roomMid[0], roomMid[1], roomW * 0.8, roomH * 0.8, Math.min(0.3, extraOn * 0.07), "#FAC775", 0.05);
+    // What a TV is showing: its "media" list holds media players in priority order, and the first one that is
+    // playing (or, failing that, paused) wins. Returns { state, pic } or null when nothing is on.
+    function tvMedia(it) {
+      const es = (Array.isArray(it.media) ? it.media : []).concat(it.entity ? [it.entity] : []).filter(Boolean);
+      let best = null;
+      for (const e of es) {
+        const m = st(e);
+        if (!m) continue;
+        if (m.state === "playing") { best = m; break; }
+        if (m.state === "paused" && !best) best = m;
+      }
+      if (!best) return null;
+      const a = best.attributes || {};
+      return { state: best.state, pic: a.entity_picture_local || a.entity_picture || "" };
+    }
+    // A playing TV lights its wall and the floor in front of it with a cool glow.
+    items.filter((it) => it.type === "tv" && it.side && tvMedia(it) && tvMedia(it).state === "playing").forEach((it) => {
+      gm = 1; curPal = null;
+      const mid = (it.from + it.to) / 2, zc = (it.z[0] + it.z[1]) / 2;
+      if (backSides.includes(it.side)) blurWall({ side: it.side, from: it.from - 0.4, to: it.to + 0.4, z: [it.z[0] - 0.3, it.z[1] + 0.3] }, 0.2, 0.55, "#9DB8FF", 0.22);
+      const n = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[it.side], w0 = wallPt(it.side, mid, 0, 0);
+      pool(w0[0] + n[0] * 1.3, w0[1] + n[1] * 1.3, 0, 1.6, 0.4, "#9DB8FF", 0.12);
+    });
     // ---- Daylight through the windows ----
     // Each window or glass door lets in light in proportion to the weather, the sun's height and what its blinds
     // let through. A sheer blind passes about half, a blockout almost none. When the sun is on that side of the
@@ -755,7 +778,20 @@
           if (head === "e") { list.push({ x: [x1 - hb, x1], y: [y0, y1], z: [0, 1.0], col: shade(col, 0.85) }); list.push({ x: [x1 - hb - 0.05 - pw, x1 - hb - 0.05], y: [y0 + 0.1, y1 - 0.1], z: [0.55, 0.65], col: "#FFFFFF" }); }
           return parts(list);
         }
-        case "tv": return poly([wallPt(it.side, it.from, it.z[0], 0.03), wallPt(it.side, it.to, it.z[0], 0.03), wallPt(it.side, it.to, it.z[1], 0.03), wallPt(it.side, it.from, it.z[1], 0.03)], "#2C2C2A");
+        case "tv": {
+          const frame = poly([wallPt(it.side, it.from, it.z[0], 0.03), wallPt(it.side, it.to, it.z[0], 0.03), wallPt(it.side, it.to, it.z[1], 0.03), wallPt(it.side, it.from, it.z[1], 0.03)], "#2C2C2A");
+          const m = tvMedia(it);
+          if (!m) return frame;
+          // The screen: the cover art or picture of what is playing, laid on the wall's plane (an affine map of the image).
+          // Seen from inside the room, the south and west walls run right to left, so the picture is flipped there.
+          const flip = it.side === "s" || it.side === "w", t0 = flip ? it.to : it.from, t1 = flip ? it.from : it.to;
+          const pad = 0.025, z0 = it.z[0] + pad, z1 = it.z[1] - pad;
+          const tl = P(...wallPt(it.side, t0, z1, 0.035)), tr = P(...wallPt(it.side, t1, z1, 0.035)), bl = P(...wallPt(it.side, t0, z0, 0.035));
+          const mx = [tr[0] - tl[0], tr[1] - tl[1], bl[0] - tl[0], bl[1] - tl[1], tl[0], tl[1]].map((v) => v.toFixed(3)).join(" ");
+          const dim = m.state === "paused" ? '<rect width="1" height="1" fill="#000" fill-opacity=".5"/>' : "";
+          const pic = m.pic ? `<image href="${esc(m.pic)}" width="1" height="1" preserveAspectRatio="xMidYMid slice"/>` : `<rect width="1" height="1" fill="#26334d"/>`;
+          return frame + `<g transform="matrix(${mx})">${pic}${dim}</g>`;
+        }
         case "glow": {
           const hit = poly([wallPt(it.side, it.from, it.z[0]), wallPt(it.side, it.to, it.z[0]), wallPt(it.side, it.to, it.z[1]), wallPt(it.side, it.from, it.z[1])], "transparent");
           const mid = (it.from + it.to) / 2, zm = (it.z[0] + it.z[1]) / 2;
@@ -869,7 +905,7 @@
       const room = this._room();
       if (!room) { if (this._sig !== "none") { this._sig = "none"; this._render(); } return; }
       const ents = this._entities(room);
-      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") : "x"; }).join("|") + (() => { const sn = h.states["sun.sun"], wx = h.states[room.weather || this._wxId(h)]; return (sn ? sn.state + Math.round((sn.attributes.elevation || 0) / 2) + "/" + Math.round((sn.attributes.azimuth || 0) / 4) : "") + (wx ? wx.state + (wx.attributes.cloud_coverage != null ? wx.attributes.cloud_coverage : "") : ""); })();
+      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") + (s.attributes.entity_picture || "") : "x"; }).join("|") + (() => { const sn = h.states["sun.sun"], wx = h.states[room.weather || this._wxId(h)]; return (sn ? sn.state + Math.round((sn.attributes.elevation || 0) / 2) + "/" + Math.round((sn.attributes.azimuth || 0) / 4) : "") + (wx ? wx.state + (wx.attributes.cloud_coverage != null ? wx.attributes.cloud_coverage : "") : ""); })();
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
     _room() { return this._c && HR.getRooms()[this._c.room]; }
@@ -879,6 +915,7 @@
       const s = new Set();
       (room.items || []).forEach((i) => [i.entity].concat(Array.isArray(i.entities) ? i.entities : []).forEach((e) => e && s.add(e)));
       (room.extra || []).forEach((e) => s.add(e));
+      (room.items || []).forEach((i) => (Array.isArray(i.media) ? i.media : []).forEach((e) => e && s.add(e)));
       (room.openings || []).forEach((op) => { if (op.entity) s.add(op.entity); (op.blinds || []).forEach((bl) => bl.entity && s.add(bl.entity)); });
       return [...s];
     }
