@@ -82,8 +82,9 @@
     const lights = [...new Set(items.filter((i) => i.entity).map((i) => i.entity).concat(room.extra || []))].filter((e) => /^(light|switch)\./.test(e));
     const onCount = lights.filter(isOn).length;
     const sun = st("sun.sun");
-    const dayMax = sun && sun.state === "above_horizon" ? 0.12 : 0.5;
-    const dark = lights.length ? dayMax * (1 - onCount / lights.length) : 0;
+    // The whole scene is darkened by one overlay; lights that are on cut soft holes in it (see the lighting block below).
+    const ambient = sun && sun.state === "above_horizon" ? 0.58 : 0.92;
+    const dark = 0;
     // Furniture and doors get the same dimming as the walls and floor, so they don't glow in a dark room.
     const dim = (hex) => {
       const n = parseInt(String(hex || "#B4B2A9").slice(1), 16), k = 0x2c;
@@ -145,7 +146,8 @@
       if (front) {
         let inner = line(wallPt(side, a, 0.13, 0), wallPt(side, b, 0.13, 0), open ? OPEN_COL : "#888780", 3, 'stroke-linecap="round"');
         if (open && swingsIn) inner += leaf();
-        return wrap(inner);
+        const bl0 = (op.blinds || []).some((bl) => bl.entity);
+        return bl0 ? `<g data-b="${(room.openings || []).indexOf(op)}" data-n="Blinds">${inner}</g>` : wrap(inner);
       }
       const g = op.kind === "screen" ? "#9FE1CB" : op.kind === "door" ? "#BA7517" : "#B5D4F4";
       let inner = "";
@@ -188,7 +190,9 @@
           if (open && op.kind === "window") inner += line(wallPt(side, a, sill, 0.01), wallPt(side, b, sill, 0.01), OPEN_COL, 2.4);
         }
       }
-      inner = wrap(inner);
+      const hasBlinds = (op.blinds || []).some((bl) => bl.entity);
+      const bix = (room.openings || []).indexOf(op);
+      inner = hasBlinds ? `<g data-b="${bix}" data-n="Blinds">${inner}` : wrap(inner);
       // Roller blinds over the opening, drawn in front of the glass. Each covers part of the opening
       // (from/to are fractions of its width from the west or north end); layer 1 is against the glass.
       (op.blinds || []).map((bl, i) => ({ ...bl, _l: Number(bl.layer) || i + 1 })).sort((x, y) => x._l - y._l).forEach((bl) => {
@@ -208,9 +212,9 @@
         gfx += poly(quad(t0 - 0.01, t1 + 0.01, top, top + 0.07, off), dim(sheer ? "#D3D1C7" : "#888780"), `stroke="${dim("#5F5E5A")}" stroke-width=".4"`);
         // An invisible band under the roll makes a rolled-up blind easy to tap.
         const hit = poly(quad(t0, t1, Math.max(sill, Math.min(bot, top - 0.35)), top + 0.07, off), "#000", 'fill-opacity="0"');
-        inner += bl.entity ? `<g data-e="${esc(bl.entity)}" data-n="${esc(bl.name || (bs && bs.attributes.friendly_name) || bl.entity)}">${hit}${gfx}</g>` : gfx;
+        inner += hit + gfx;
       });
-      return inner;
+      return hasBlinds ? inner + "</g>" : inner;
     }
 
     let o = "";
@@ -234,41 +238,6 @@
       });
       (room.openings || []).filter((op) => op.side === side && op.entity).forEach((op) => { o += drawOpening(op, side, true); });
     });
-
-    // Light washes
-    let washes = "", floorW = "";
-    items.forEach((it) => {
-      if (!it.entity || !isOn(it.entity)) return;
-      const c = colOf(it.entity);
-      const pool = (x, y, r, a) => (floorW += poly([[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]], c, `fill-opacity="${alphaOf(it.entity, a)}"`));
-      if ((it.type === "downlights" || it.type === "pendant") && it.points) it.points.forEach((p) => { pool(p[0], p[1], 0.9, 0.22); pool(p[0], p[1], 0.45, 0.25); });
-      if (it.type === "ceiling") { pool(it.at[0], it.at[1], 1.6, 0.2); pool(it.at[0], it.at[1], 0.8, 0.25); }
-      if (it.type === "floor_lamp") pool(it.at[0], it.at[1], 0.9, 0.25);
-      if (it.type === "table_lamp") pool(it.at[0], it.at[1], 0.6, 0.18);
-      if (it.type === "spot") pool(it.at[0], it.at[1], 0.3, 0.35);
-      if (it.type === "glow" || it.type === "panel") {
-        const p2 = it.type === "glow" ? 0.15 : 0.25;
-        washes += poly([wallPt(it.side, it.from - p2, it.z[0] - p2, 0.01), wallPt(it.side, it.to + p2, it.z[0] - p2, 0.01), wallPt(it.side, it.to + p2, it.z[1] + p2, 0.01), wallPt(it.side, it.from - p2, it.z[1] + p2, 0.01)], c, `fill-opacity="${alphaOf(it.entity, 0.45)}"`);
-      }
-      if (it.type === "projector") {
-        let seed = 7;
-        const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-        for (let k = 0; k < 40; k++) {
-          const side = backSides[k % 2];
-          const p = P(...wallPt(side, rnd() * sideLen(side), 1.3 + rnd() * (H - 1.4), 0.01));
-          washes += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${k % 3 ? 0.9 : 1.6}" fill="${k % 4 ? "#CECBF6" : "#9FE1CB"}"/>`;
-        }
-      }
-      if (it.type === "strip") {
-        const a = P(...it.from), b = P(...it.to);
-        washes += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-opacity="${alphaOf(it.entity, 0.35)}" stroke-width="9" stroke-linecap="round"/>`;
-      }
-    });
-    o += poly([[0, 0], [W, 0], [W, D], [0, D]], "#2C2C2A", `fill-opacity="${dark.toFixed(2)}"`);
-    backSides.forEach((side) => {
-      o += poly([sidePt(side, 0, 0), sidePt(side, sideLen(side), 0), sidePt(side, sideLen(side), H), sidePt(side, 0, H)], "#2C2C2A", `fill-opacity="${dark.toFixed(2)}"`);
-    });
-    o += `<defs><clipPath id="${clipId}"><polygon points="${ps([[0, 0], [W, 0], [W, D], [0, D]])}"/></clipPath></defs><g clip-path="url(#${clipId})">${floorW}</g>` + washes;
 
     // Items far to near
     const refPt = (it) => {
@@ -338,6 +307,131 @@
       o += nodes[pick].svg;
     }
     last.forEach((x) => { o += x.svg; });
+
+    // ---- Lighting ----
+    // One dark overlay covers the whole room. Each light that is on cuts a soft hole in it (a mask), so the
+    // floor, walls and furniture near it show their real colours, and adds a tinted glow on top.
+    const gid = clipId;
+    let holes = "", glows = "", gdefs = "", stars = "";
+    const gradIds = {};
+    const gradOf = (col) => {
+      if (!gradIds[col]) { const id = gid + "c" + Object.keys(gradIds).length; gradIds[col] = id; gdefs += `<radialGradient id="${id}"><stop offset="0" stop-color="${col}" stop-opacity="1"/><stop offset=".4" stop-color="${col}" stop-opacity=".45"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient>`; }
+      return gradIds[col];
+    };
+    const f1 = (n) => Number(n).toFixed(1);
+    const blob = (cx, cy, rx, ry, k, col, glow) => {
+      holes += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gid}h)" opacity="${k.toFixed(2)}"/>`;
+      glows += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gradOf(col)})" opacity="${(k * glow).toFixed(2)}"/>`;
+    };
+    // A pool of light on the floor (or a surface at height z): a circle of radius R metres in plan.
+    const pool = (x, y, z, R, k, col, glow = 0.25) => { const q = P(x, y, z); blob(q[0], q[1], R * s * 1.2247, R * s * 0.7071, k, col, glow); };
+    // A glow around a point in the air, radius r metres on screen.
+    const orb = (x, y, z, r, k, col, glow = 0.45) => { const q = P(x, y, z); blob(q[0], q[1], r * s, r * s, k, col, glow); };
+    const bright = (e) => { const t = st(e); const b = t && t.attributes && t.attributes.brightness != null ? t.attributes.brightness / 255 : 1; return 0.4 + 0.6 * b; };
+    const blurLine = (a, b, w, k, col, glow) => {
+      const A = P(...a), B = P(...b);
+      holes += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="#000" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
+      glows += `<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${col}" stroke-width="${f1(w)}" stroke-linecap="round" opacity="${(k * glow).toFixed(2)}" filter="url(#${gid}f)"/>`;
+    };
+    const blurWall = (it, pad, k, col, glow) => {
+      const pts = [wallPt(it.side, it.from - pad, it.z[0] - pad, 0.01), wallPt(it.side, it.to + pad, it.z[0] - pad, 0.01), wallPt(it.side, it.to + pad, it.z[1] + pad, 0.01), wallPt(it.side, it.from - pad, it.z[1] + pad, 0.01)];
+      holes += `<polygon points="${ps(pts)}" fill="#000" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
+      glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${(k * glow).toFixed(2)}" filter="url(#${gid}f)"/>`;
+    };
+    const roomMid = P(W / 2, D / 2, H * 0.45), roomW = (U + V) * 0.866 * s, roomH = H * s + (U + V) * 0.5 * s;
+    items.forEach((it) => {
+      if (!it.entity || !isOn(it.entity)) return;
+      const col = colOf(it.entity), k = bright(it.entity);
+      switch (it.type) {
+        case "ceiling": {
+          // A ceiling light brightens the whole room, most of all around the fitting.
+          blob(roomMid[0], roomMid[1], roomW * 0.9, roomH * 0.9, k * 0.85, col, 0.1);
+          blob(roomMid[0], roomMid[1], roomW * 0.55, roomH * 0.6, k * 0.6, col, 0.12);
+          pool(it.at[0], it.at[1], 0, 1.8, k * 0.5, col, 0.2);
+          orb(it.at[0], it.at[1], H - 0.05, 0.35, k, col, 0.6);
+          break;
+        }
+        case "downlights":
+          // A bank of downlights lifts the whole room; the more of them, the more.
+          blob(roomMid[0], roomMid[1], roomW * 0.8, roomH * 0.8, Math.min(0.75, 0.16 * (it.points || []).length) * k, col, 0.06);
+          (it.points || []).forEach((p) => {
+            pool(p[0], p[1], 0, 1.7, k * 0.7, col, 0.2);
+            const m = P(p[0], p[1], H * 0.45); blob(m[0], m[1], 0.55 * s, H * 0.5 * s, k * 0.28, col, 0.12);
+            orb(p[0], p[1], H - 0.02, 0.22, k, col, 0.6);
+          });
+          break;
+        case "pendant":
+          (it.points || []).forEach((p) => {
+            const z = Number(it.drop || 1.6);
+            orb(p[0], p[1], z, 1.35, k * 0.4, col, 0.1);
+            orb(p[0], p[1], z, 0.5, k, col, 0.55);
+            pool(p[0], p[1], 0, 1.5, k * 0.7, col, 0.22);
+          });
+          break;
+        case "floor_lamp": {
+          const h = Number(it.h || 1.55);
+          orb(it.at[0], it.at[1], h * 0.75, 1.9, k * 0.38, col, 0.1);
+          orb(it.at[0], it.at[1], h, 0.75, k, col, 0.5);
+          pool(it.at[0], it.at[1], 0, 1.3, k * 0.6, col, 0.22);
+          break;
+        }
+        case "table_lamp": {
+          const z = Number(it.at[2] || 0.75);
+          orb(it.at[0], it.at[1], z + 0.3, 1.2, k * 0.4, col, 0.1);
+          orb(it.at[0], it.at[1], z + 0.3, 0.5, k, col, 0.55);
+          pool(it.at[0], it.at[1], z, 0.9, k * 0.5, col, 0.2);
+          break;
+        }
+        case "spot":
+          pool(it.at[0], it.at[1], Number(it.to_z || 0), 0.65, k * 0.85, col, 0.3);
+          orb(it.at[0], it.at[1], Number(it.at[2] || 2), 0.18, k, col, 0.6);
+          break;
+        case "tetris": case "tree":
+          orb(it.at[0], it.at[1], Number(it.at[2] || 0) + 0.15, 0.6, k * 0.9, col, 0.5);
+          pool(it.at[0], it.at[1], Number(it.at[2] || 0), 0.7, k * 0.4, col, 0.2);
+          break;
+        case "projector":
+          orb(it.at[0], it.at[1], 0.2, 0.5, k * 0.55, "#7F77DD", 0.5);
+          pool(it.at[0], it.at[1], 0, 0.9, k * 0.3, "#7F77DD", 0.2);
+          {
+            let seed = 7;
+            const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+            for (let n = 0; n < 46; n++) {
+              const side = backSides[n % 2];
+              const q = P(...wallPt(side, rnd() * sideLen(side), 1.3 + rnd() * (H - 1.4), 0.01));
+              stars += `<circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${n % 3 ? 0.9 : 1.6}" fill="${n % 4 ? "#CECBF6" : "#9FE1CB"}" opacity="${(0.55 + 0.4 * k).toFixed(2)}"/>`;
+            }
+          }
+          break;
+        case "glow": case "panel": {
+          const pad = it.type === "glow" ? 0.3 : 0.5, pk = it.type === "glow" ? k * 0.85 : k * 0.95;
+          blurWall(it, pad, pk, col, it.type === "glow" ? 0.4 : 0.3);
+          const mid = (Number(it.from) + Number(it.to)) / 2, bp = wallPt(it.side, mid, 0, 0.7);
+          pool(bp[0], bp[1], 0, 0.9, k * 0.35, col, 0.15);
+          break;
+        }
+        case "strip": {
+          const a = it.from, b = it.to;
+          blurLine(a, b, 1.1 * s, k * 0.9, col, 0.45);
+          for (const t of [0.15, 0.5, 0.85]) pool(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0, 0.8, k * 0.3, col, 0.12);
+          break;
+        }
+      }
+    });
+    // Lights with no place in the room (the "other lights" list) lift the whole room a little.
+    const extraOn = (room.extra || []).filter((e) => /^(light|switch)\./.test(e) && isOn(e)).length;
+    if (extraOn) blob(roomMid[0], roomMid[1], roomW * 0.8, roomH * 0.8, Math.min(0.3, extraOn * 0.07), "#FAC775", 0.05);
+    const hull = (() => {
+      const pts = [[0, 0], [W, 0], [W, D], [0, D]].flatMap(([x, y]) => [P(x, y, 0), P(x, y, H)]).map((q) => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const half = (arr) => { const h = []; arr.forEach((q) => { while (h.length >= 2 && cr(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); }); h.pop(); return h; };
+      return half(pts).concat(half(pts.slice().reverse()));
+    })();
+    o += `<defs><radialGradient id="${gid}h"><stop offset="0" stop-color="#000" stop-opacity="1"/><stop offset=".35" stop-color="#000" stop-opacity=".72"/><stop offset=".7" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+      <filter id="${gid}f" filterUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><feGaussianBlur stdDeviation="${f1(0.3 * s)}"/></filter>${gdefs}
+      <mask id="${gid}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${holes}</mask></defs>
+      <polygon points="${hull.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}" fill="#05070f" fill-opacity="${ambient}" mask="url(#${gid}m)" pointer-events="none"/>
+      <g pointer-events="none" style="mix-blend-mode:screen">${glows}</g><g pointer-events="none">${stars}</g>`;
 
     function drawItem(it) {
       const on = it.entity ? isOn(it.entity) : false;
@@ -486,14 +580,15 @@
       this._onLib = () => { this._sig = null; this._render(); };
       window.addEventListener("room-cutaway-updated", this._onLib);
     }
-    disconnectedCallback() { window.removeEventListener("room-cutaway-updated", this._onLib); }
+    disconnectedCallback() { window.removeEventListener("room-cutaway-updated", this._onLib); this._closeBlinds(); }
     set hass(h) {
       this._hass = h;
       HR.ensure(h);
+      if (this._pop && this._pop.card) this._pop.card.hass = h;
       const room = this._room();
       if (!room) { if (this._sig !== "none") { this._sig = "none"; this._render(); } return; }
       const ents = this._entities(room);
-      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") : "x"; }).join("|") + (h.states["sun.sun"] ? h.states["sun.sun"].state : "");
+      const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") : "x"; }).join("|") + (h.states["sun.sun"] ? h.states["sun.sun"].state : "");
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
     _room() { return this._c && HR.getRooms()[this._c.room]; }
@@ -501,7 +596,7 @@
       const s = new Set();
       (room.items || []).forEach((i) => i.entity && s.add(i.entity));
       (room.extra || []).forEach((e) => s.add(e));
-      (room.openings || []).forEach((op) => op.entity && s.add(op.entity));
+      (room.openings || []).forEach((op) => { if (op.entity) s.add(op.entity); (op.blinds || []).forEach((bl) => bl.entity && s.add(bl.entity)); });
       return [...s];
     }
     _st(e) { return e && this._hass ? this._hass.states[e] : null; }
@@ -539,6 +634,10 @@
     }
     _bind() {
       const msg = this.shadowRoot.getElementById("msg");
+      this.shadowRoot.querySelectorAll("[data-b]").forEach((el) => {
+        el.style.cursor = "pointer";
+        el.addEventListener("click", (e) => { e.stopPropagation(); this._blinds(Number(el.dataset.b)); });
+      });
       this.shadowRoot.querySelectorAll("[data-m]").forEach((el) => {
         el.style.cursor = "pointer";
         el.addEventListener("click", (e) => { e.stopPropagation(); this._more(el.dataset.m); });
@@ -572,6 +671,69 @@
         });
         el.addEventListener("contextmenu", (e) => e.preventDefault());
       });
+    }
+    // Tapping a door or window with blinds opens the roller-blind card for it in a pop-up.
+    _blinds(ix) {
+      const room = this._room(), op = room && (room.openings || [])[ix];
+      if (!op || !this._hass) return;
+      const list = (op.blinds || []).filter((bl) => bl.entity);
+      if (!list.length) return;
+      const msg = this.shadowRoot.getElementById("msg");
+      if (!customElements.get("roller-blind-card")) {
+        if (msg) msg.textContent = "The roller blind card isn't installed, so I can't open the blind controls.";
+        this._more(list[0].entity);
+        return;
+      }
+      // Group blinds that cover the same stretch into one panel (sheer behind, blockout in front).
+      const key = (bl) => (Math.round((Number(bl.from) || 0) * 1000) / 1000) + "-" + (Math.round((bl.to == null ? 1 : Number(bl.to)) * 1000) / 1000);
+      const groups = new Map();
+      list.slice().sort((x, y) => (Number(x.layer) || 1) - (Number(y.layer) || 1)).forEach((bl) => {
+        const k = key(bl);
+        if (!groups.has(k)) groups.set(k, { from: Number(bl.from) || 0, to: bl.to == null ? 1 : Number(bl.to), sheer: null, blockout: null });
+        const g = groups.get(k);
+        if (bl.type === "sheer") { if (!g.sheer) g.sheer = bl.entity; } else if (!g.blockout) g.blockout = bl.entity;
+      });
+      let panels = [...groups.values()].sort((x, y) => x.from - y.from);
+      // Seen from inside the room, the west and south ends are on the right.
+      if (op.side === "w" || op.side === "s") panels = panels.reverse();
+      const cfgPanels = panels.map((g) => {
+        const o = { width: Math.max(1, Math.round((g.to - g.from) * 100)) };
+        if (g.sheer) o.sheer = g.sheer;
+        if (g.blockout) o.blockout = g.blockout;
+        return o;
+      });
+      const st = this._hass.states;
+      const find = (re) => Object.keys(st).find((e) => re.test(e));
+      const cfg = { type: "custom:roller-blind-card", panels: cfgPanels, facing: { n: 0, e: 90, s: 180, w: 270 }[op.side] || 0, fov: 140 };
+      const wx = find(/^weather\.(?!.*hourly)/); if (wx) cfg.weather_entity = wx;
+      const mAz = find(/^sensor\..*moon_azimuth$/), mAl = find(/^sensor\..*moon_altitude$/), mAg = find(/^sensor\..*moon_age$/);
+      if (mAz && mAl) { cfg.moon_azimuth_entity = mAz; cfg.moon_altitude_entity = mAl; }
+      if (mAg) cfg.moon_age_entity = mAg;
+      if (st["input_boolean.night_time"]) cfg.night_entity = "input_boolean.night_time";
+      this._closeBlinds();
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:12px;box-sizing:border-box";
+      const box = document.createElement("div");
+      box.style.cssText = "width:min(560px,100%);max-height:100%;overflow:auto;border-radius:16px;background:var(--card-background-color,#fff);box-shadow:0 10px 40px rgba(0,0,0,.5)";
+      const bar = document.createElement("div");
+      bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px 12px 0 18px;color:var(--primary-text-color,#222);font:500 16px sans-serif";
+      bar.innerHTML = `<span></span><button style="all:unset;cursor:pointer;font-size:22px;line-height:1;padding:6px 10px;color:var(--secondary-text-color,#666)" aria-label="Close">✕</button>`;
+      bar.firstChild.textContent = "Blinds";
+      const card = document.createElement("roller-blind-card");
+      try { card.setConfig(cfg); } catch (err) { if (msg) msg.textContent = "Couldn't open the blind controls: " + err.message; return; }
+      card.hass = this._hass;
+      box.append(bar, card); wrap.append(box); document.body.append(wrap);
+      const onKey = (e) => { if (e.key === "Escape") this._closeBlinds(); };
+      wrap.addEventListener("click", (e) => { if (e.target === wrap) this._closeBlinds(); });
+      bar.querySelector("button").addEventListener("click", () => this._closeBlinds());
+      document.addEventListener("keydown", onKey);
+      this._pop = { wrap, card, onKey };
+    }
+    _closeBlinds() {
+      if (!this._pop) return;
+      document.removeEventListener("keydown", this._pop.onKey);
+      this._pop.wrap.remove();
+      this._pop = null;
     }
     _more(entityId) { this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true })); }
   }

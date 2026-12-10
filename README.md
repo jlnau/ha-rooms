@@ -46,4 +46,8 @@ pytest
 
 ## Glass panels and roller blinds
 
-Windows and sliding doors can be split into equal glass panels; for a sliding door, pick which panel slides (its sensor shows that panel open). Any window or door can carry roller blinds: each blind covers part of the opening (from/to as fractions of its width, from the west or north end), blinds can overlap, and layer 1 sits against the glass. Tap a blind to open or close it (or stop it while moving); hold for its controls.
+Windows and sliding doors can be split into equal glass panels; for a sliding door, pick which panel slides (its sensor shows that panel open). Any window or door can carry roller blinds: each blind covers part of the opening (from/to as fractions of its width, from the west or north end), blinds can overlap, and layer 1 sits against the glass. Tapping a door or window that has blinds opens your roller blind card in a pop-up (needs the roller-blind-card resource) with one panel per stretch of blinds, sheer and blockout together.
+
+## Lighting
+
+The room is nearly dark until lights are on. A ceiling light or bank of downlights brightens the whole room; lamps, pendants, wall panels and strips each light their own area with a soft glow in the light's colour.
