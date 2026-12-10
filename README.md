@@ -63,3 +63,7 @@ Each LED strip has a **Mounting** choice: free (as placed), wall mounted (washes
 ### Light colour and hidden strips
 
 Every light has a **Colour of the light** picker in the editor. A picked colour is always used for that light's glow in the room (`tint: "#rrggbb"`); **Automatic** goes back to following the light's real colour. A strip set to *Under furniture* shows a small bulb you can tap to turn it on and off.
+
+### Lights with several bulbs
+
+A light can list more bulbs (`entities: [...]` next to `entity`). It counts as on if any bulb is on, tapping it switches them all together, and the room glows in the colour of every bulb that is on.

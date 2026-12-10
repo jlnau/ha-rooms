@@ -383,6 +383,7 @@
         <div class="fields">
           <label class="f wide">Name<input data-item="name" value="${esc(it.name || "")}" placeholder="${esc(cat.label)}"></label>
           ${isLight ? `<label class="f wide">Light or switch<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
+          ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${fieldHtml}
         </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div><div class="hint">${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? "Always this colour in the room." : "Automatic: follows the colour the light is set to."}</div>
           <div class="acts"><input type="color" data-item="tint" value="${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : "#ffd9a0"}" title="Pick a colour">${it.tint ? `<button data-a="tintclear">Automatic</button>` : ""}</div>` : ""}
@@ -624,6 +625,8 @@
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
         case "litpick": this._litMode = !this._litMode; this._renderPlan(); return this._renderProps();
+        case "addbulb": { const it = rm.items[this._sel]; it.entities = (it.entities || []).concat([""]); this._dirty = true; return this._renderProps(); }
+        case "delbulb": { const it = rm.items[this._sel]; it.entities.splice(Number(b.dataset.k), 1); if (!it.entities.length) delete it.entities; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
         case "tintclear": delete rm.items[this._sel].tint; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
         case "litclear": delete rm.items[this._sel].lit; this._litMode = false; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
         case "dup": {
@@ -809,7 +812,7 @@
         while (rooms[id]) id = `${slug(rm.name)}_${n++}`;
       }
       const clean = clone(rm);
-      (clean.items || []).forEach((it) => { Object.keys(it).forEach((k) => { if (it[k] == null || k.startsWith("_")) delete it[k]; }); });
+      (clean.items || []).forEach((it) => { Object.keys(it).forEach((k) => { if (it[k] == null || k.startsWith("_")) delete it[k]; }); if (Array.isArray(it.entities)) { it.entities = it.entities.map((e) => String(e || "").trim()).filter(Boolean); if (!it.entities.length) delete it.entities; } });
       try {
         await this._hass.callWS({ type: "ha_rooms/save", room_id: id, room: clean });
         this._edit.id = id; this._edit.isNew = false; this._dirty = false;

@@ -137,7 +137,9 @@
     const clipId = "hrfl" + ++clipSeq;
     const items = (room.items || []).map((it, i) => ({ ...it, _i: i }));
 
-    const lights = [...new Set(items.filter((i) => i.entity).map((i) => i.entity).concat(room.extra || []))].filter((e) => /^(light|switch)\./.test(e));
+    // A light can have more than one bulb: "entity" plus a list of "entities". It counts as on if any is on.
+    const allEnts = (i) => [i.entity].concat(Array.isArray(i.entities) ? i.entities : []).filter(Boolean);
+    const lights = [...new Set(items.flatMap(allEnts).concat(room.extra || []))].filter((e) => /^(light|switch)\./.test(e));
     const onCount = lights.filter(isOn).length;
     const sun = st("sun.sun");
     // The whole scene is darkened by one overlay; lights that are on cut soft holes in it (see the lighting block below).
@@ -448,10 +450,21 @@
         draw(ps([sidePt(side, a, 0), sidePt(side, b, 0), sidePt(side, b, H * 0.9), sidePt(side, a, H * 0.9)]));
       });
     };
-    items.forEach((it) => {
+    // One pass per bulb that is on, so a lamp with three bulbs glows in all three colours.
+    const bulbItems = items.flatMap((it0) => {
+      const es = allEnts(it0);
+      if (es.length < 2) return [it0];
+      const on = es.filter((e) => isOn(e)), n = Math.max(1, on.length);
+      return on.map((e, j) => {
+        const it = { ...it0, entity: e, _n: n };
+        if (it0.at && n > 1) { const a = (j / n) * Math.PI * 2; it.at = [it0.at[0] + Math.cos(a) * 0.12, it0.at[1] + Math.sin(a) * 0.12].concat(it0.at.length > 2 ? [it0.at[2]] : []); }
+        return it;
+      });
+    });
+    bulbItems.forEach((it) => {
       if (!it.entity || !isOn(it.entity)) return;
       const manual = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : null;
-      const col = manual || colOf(it.entity), k = bright(it.entity);
+      const col = manual || colOf(it.entity), k = bright(it.entity) * (it._n > 1 ? 0.75 : 1);
       gm = manual ? 2 : tintOf(it.entity);
       curPal = manual ? null : lc(it.entity).pal;
       switch (it.type) {
@@ -606,15 +619,15 @@
 
     // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
-      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !isOn(it.entity) && it.mount !== "under").map(drawItem).join("");
+      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !allEnts(it).some((e) => isOn(e)) && it.mount !== "under").map(drawItem).join("");
     }
 
     function drawItem(it) {
-      const on = it.entity ? isOn(it.entity) : false;
-      const c = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : it.entity ? colOf(it.entity) : "#FAC775";
+      const es = allEnts(it), onEs = es.filter((e) => isOn(e)), on = onEs.length > 0;
+      const c = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : onEs.length ? colOf(onEs[0]) : it.entity ? colOf(it.entity) : "#FAC775";
       const off = "#B4B2A9";
       const pt = (x, y, z) => P(x, y, z).map((n) => n.toFixed(1));
-      const wrap = (inner, hit) => (it.entity ? `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}">${hit || ""}${inner}</g>` : inner);
+      const wrap = (inner, hit) => (it.entity ? `<g data-e="${esc(it.entity)}"${es.length > 1 ? ` data-es="${esc(es.join(","))}"` : ""} data-n="${esc(it.name || it.entity)}">${hit || ""}${inner}</g>` : inner);
       switch (it.type) {
         case "box": return box(it.x, it.y, it.z, it.color || "#B4B2A9");
         case "couch": {
@@ -772,7 +785,7 @@
     _room() { return this._c && HR.getRooms()[this._c.room]; }
     _entities(room) {
       const s = new Set();
-      (room.items || []).forEach((i) => i.entity && s.add(i.entity));
+      (room.items || []).forEach((i) => [i.entity].concat(Array.isArray(i.entities) ? i.entities : []).forEach((e) => e && s.add(e)));
       (room.extra || []).forEach((e) => s.add(e));
       (room.openings || []).forEach((op) => { if (op.entity) s.add(op.entity); (op.blinds || []).forEach((bl) => bl.entity && s.add(bl.entity)); });
       return [...s];
@@ -834,6 +847,12 @@
           e.stopPropagation();
           const st = this._st(ent);
           if (!st || st.state === "unavailable") { if (msg) msg.textContent = (el.dataset.n || ent) + " is unavailable"; return; }
+          if (el.dataset.es) {
+            const all = el.dataset.es.split(","), anyOn = all.some((e) => { const q = this._st(e); return q && q.state === "on"; });
+            this._hass.callService("homeassistant", anyOn ? "turn_off" : "turn_on", { entity_id: all });
+            if (msg) msg.textContent = (el.dataset.n || ent) + (anyOn ? " off" : " on");
+            return;
+          }
           const dom = ent.split(".")[0];
           const nm = el.dataset.n || st.attributes.friendly_name || ent;
           if (dom === "cover") {
