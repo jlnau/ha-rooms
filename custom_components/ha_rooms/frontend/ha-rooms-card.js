@@ -137,22 +137,32 @@
           `<line x1="${A[0].toFixed(1)}" y1="${A[1].toFixed(1)}" x2="${B[0].toFixed(1)}" y2="${B[1].toFixed(1)}" stroke="#2C2C2A" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>` +
           poly([base[0], base[1], wallPt(side, t, head, off), wallPt(side, h, head, 0.03)], dim("#BA7517"), `stroke="${dim("#854F0B")}" stroke-width=".6"`) +
           poly([wallPt(side, h, head, 0.03), wallPt(side, t, head, off), wallPt(side, t, head + 0.04, off), wallPt(side, h, head + 0.04, 0.03)], dim("#D3D1C7")) + "</g>";
-        leaves.push({ d: Math.max(depth(base[0][0], base[0][1]), depth(base[1][0], base[1][1])), svg });
+        leaves.push({ d: Math.max(depth(base[0][0], base[0][1]), depth(base[1][0], base[1][1])), svg, fp: [T(base[0][0], base[0][1]), T(base[1][0], base[1][1])] });
         return "";
       };
       const wrap = (inner) => (op.entity ? `<g data-m="${esc(op.entity)}" data-n="${esc(op.name || (st(op.entity) && st(op.entity).attributes.friendly_name) || op.entity)}">${inner}</g>` : inner);
+      const swingsIn = op.kind === "door" && op.swing !== "out" && L <= 2.5;
       if (front) {
         let inner = line(wallPt(side, a, 0.13, 0), wallPt(side, b, 0.13, 0), open ? OPEN_COL : "#888780", 3, 'stroke-linecap="round"');
-        if (open && op.kind === "door" && L <= 2.5) inner += leaf();
+        if (open && swingsIn) inner += leaf();
         return wrap(inner);
       }
       const g = op.kind === "screen" ? "#9FE1CB" : op.kind === "door" ? "#BA7517" : "#B5D4F4";
       let inner = "";
-      if (op.kind === "door") {
+      if (op.kind === "pocket") {
+        // Cavity slider: the door slides into the wall at its start end.
+        if (open) {
+          inner += poly(quad(a, b, sill, head, 0.005), "#2C2C2A", 'fill-opacity=".45"');
+          inner += poly(quad(a, a + 0.05, sill, head, 0.01), "#BA7517", 'fill-opacity=".8"');
+        } else {
+          inner += poly(quad(a, b, sill, head, 0.005), "#BA7517", 'fill-opacity=".7" stroke="#5F5E5A" stroke-width=".8"');
+          inner += line(wallPt(side, b - 0.08, 0.9, 0.02), wallPt(side, b - 0.08, 1.15, 0.02), "#444441", 1.6, 'stroke-linecap="round"');
+        }
+      } else if (op.kind === "door") {
         if (open) {
           inner += poly(quad(a, b, sill, head, 0.005), "#2C2C2A", 'fill-opacity=".45"');
           if (L > 2.5) inner += poly(quad(a, b, head - 0.18, head, 0.02), "#888780", 'stroke="#5F5E5A" stroke-width=".6"');
-          else inner += leaf();
+          else if (swingsIn) leaf();
         } else {
           inner += poly(quad(a, b, sill, head, 0.005), g, 'fill-opacity=".7" stroke="#5F5E5A" stroke-width=".8"');
           if (L <= 2.5) { const k = P(...wallPt(side, b - 0.1, 1.0, 0.02)); inner += `<circle cx="${k[0].toFixed(1)}" cy="${k[1].toFixed(1)}" r="1.4" fill="#444441"/>`; }
@@ -246,8 +256,59 @@
       const r = refPt(it);
       return depth(r[0], r[1]) + (it.at && it.at[2] > 0 ? 20 : 0);
     };
-    items.filter((it) => it.type !== "rug").map((it) => ({ d: order(it), svg: drawItem(it) }))
-      .concat(leaves).sort((a, b) => a.d - b.d).forEach((x) => { o += x.svg; });
+    // Work out what is in front of what. Each thing gets a footprint on the floor (in view
+    // coordinates); two footprints that a line can separate tell us which one is nearer the viewer.
+    const footprint = (it) => {
+      if (it.type === "downlights" || it.type === "pendant" || it.type === "ceiling") return null;
+      if (it.x && it.y) return [[it.x[0], it.y[0]], [it.x[1], it.y[0]], [it.x[1], it.y[1]], [it.x[0], it.y[1]]].map((p) => T(p[0], p[1]));
+      if (it.side && it.from != null) { const a = wallPt(it.side, it.from, 0, 0.02), b = wallPt(it.side, it.to, 0, 0.02); return [T(a[0], a[1]), T(b[0], b[1])]; }
+      if (it.from && it.to) return [T(it.from[0], it.from[1]), T(it.to[0], it.to[1])];
+      if (it.at) { const r = it.type === "plant" ? 0.2 : 0.15, [x, y] = it.at; return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map((p) => T(p[0], p[1])); }
+      return null;
+    };
+    const axesOf = (fp) => {
+      const ax = [];
+      for (let i = 0; i < fp.length; i++) {
+        const p = fp[i], q = fp[(i + 1) % fp.length];
+        const dx = q[0] - p[0], dy = q[1] - p[1];
+        if (Math.abs(dx) + Math.abs(dy) < 1e-9) continue;
+        ax.push([-dy, dx]);
+        if (fp.length === 2) { ax.push([dx, dy]); break; }
+      }
+      return ax;
+    };
+    // -1: a is behind b, 1: a is in front of b, 0: they don't decide it (overlapping footprints).
+    const compare = (a, b) => {
+      for (const n of axesOf(a.fp).concat(axesOf(b.fp))) {
+        const toward = n[0] + n[1];
+        if (Math.abs(toward) < 1e-6) continue;
+        const pa = a.fp.map((p) => p[0] * n[0] + p[1] * n[1]), pb = b.fp.map((p) => p[0] * n[0] + p[1] * n[1]);
+        const aMin = Math.min(...pa), aMax = Math.max(...pa), bMin = Math.min(...pb), bMax = Math.max(...pb);
+        if (aMax <= bMin + 1e-6) return toward > 0 ? -1 : 1;
+        if (bMax <= aMin + 1e-6) return toward > 0 ? 1 : -1;
+      }
+      return 0;
+    };
+    const list = items.filter((it) => it.type !== "rug").map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it) })).concat(leaves);
+    const last = list.filter((x) => !x.fp).sort((a, b) => a.d - b.d);
+    const nodes = list.filter((x) => x.fp);
+    const behind = nodes.map(() => new Set());
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const c = compare(nodes[i], nodes[j]);
+      if (c < 0) behind[j].add(i); else if (c > 0) behind[i].add(j);
+    }
+    const done = new Array(nodes.length).fill(false);
+    for (let k = 0; k < nodes.length; k++) {
+      let pick = -1;
+      for (let i = 0; i < nodes.length; i++) {
+        if (done[i] || [...behind[i]].some((j) => !done[j])) continue;
+        if (pick < 0 || nodes[i].d < nodes[pick].d) pick = i;
+      }
+      if (pick < 0) for (let i = 0; i < nodes.length; i++) if (!done[i] && (pick < 0 || nodes[i].d < nodes[pick].d)) pick = i;
+      done[pick] = true;
+      o += nodes[pick].svg;
+    }
+    last.forEach((x) => { o += x.svg; });
 
     function drawItem(it) {
       const on = it.entity ? isOn(it.entity) : false;
