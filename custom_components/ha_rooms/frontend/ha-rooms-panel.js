@@ -31,12 +31,13 @@
     table: { label: "Table", icon: "mdi:table-furniture", xy: true, fields: [...XY, ["h", "Height"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.9), r2(W / 2 + 0.9)], y: [r2(D / 2 - 0.5), r2(D / 2 + 0.5)], h: 0.75, color: "#BA7517" }) },
     bed: { label: "Bed", icon: "mdi:bed", xy: true, fields: [...XY, ["head", "Head against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.8), r2(W / 2 + 0.8)], y: [0.05, 2.1], head: "n", color: "#888780" }) },
     box: { label: "Cupboard or bench", icon: "mdi:cupboard", xy: true, fields: [...XY, ["z.0", "Bottom height"], ["z.1", "Top height"], ["color", "Colour", "color"]], make: (W) => ({ x: [r2(W / 2 - 0.6), r2(W / 2 + 0.6)], y: [0, 0.6], z: [0, 0.9], color: "#D3D1C7" }) },
+    car: { label: "Car", icon: "mdi:car", xy: true, fields: [...XY, ["front", "Nose points to", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.95), r2(W / 2 + 0.95)], y: [r2(D / 2 - 2.3), r2(D / 2 + 2.3)], front: "s", color: "#378ADD" }) },
     rug: { label: "Rug", icon: "mdi:rug", xy: true, fields: [...XY, ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1), r2(W / 2 + 1)], y: [r2(D / 2 - 0.7), r2(D / 2 + 0.7)], color: "#AFA9EC" }) },
     plant: { label: "Plant", icon: "mdi:sprout", fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
   const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
-  const FURN_KEYS = ["couch", "table", "bed", "box", "rug", "plant", "tv"];
+  const FURN_KEYS = ["couch", "table", "bed", "car", "box", "rug", "plant", "tv"];
 
   const getPath = (o, p) => p.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
   const setPath = (o, p, v) => {
@@ -462,7 +463,22 @@
         const label = esc(it.name || cat.label || it.type);
         if (it.x && it.y) {
           const x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y);
-          g += `<g data-i="${i}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${it.color || "#B4B2A9"}" fill-opacity="${it.type === "rug" ? 0.5 : 0.85}" stroke="${stroke}" stroke-width="${sw}"/>
+          let shape = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${it.color || "#B4B2A9"}" fill-opacity="${it.type === "rug" ? 0.5 : 0.85}" stroke="${stroke}" stroke-width="${sw}"/>`;
+          if (it.type === "car") {
+            // Top-down car: drawn nose-down in its own space, then turned so the nose points to `front`.
+            const fr = it.front || (y1 - y0 >= x1 - x0 ? "s" : "e"), ay = fr === "n" || fr === "s";
+            const ln = ay ? y1 - y0 : x1 - x0, wd = ay ? x1 - x0 : y1 - y0, ang = { s: 0, n: 180, e: -90, w: 90 }[fr];
+            const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, a = wd / 2, b = ln / 2, col = it.color || "#378ADD";
+            shape = `<g transform="translate(${cx} ${cy}) rotate(${ang})" stroke="${stroke}" stroke-width="${sw}">
+              <rect x="${-a * 1.02}" y="${-b * 0.78}" width="${a * 0.2}" height="${b * 0.26}" rx="${a * 0.06}" fill="#1c1c1f" stroke="none"/><rect x="${a * 0.82}" y="${-b * 0.78}" width="${a * 0.2}" height="${b * 0.26}" rx="${a * 0.06}" fill="#1c1c1f" stroke="none"/>
+              <rect x="${-a * 1.02}" y="${b * 0.52}" width="${a * 0.2}" height="${b * 0.26}" rx="${a * 0.06}" fill="#1c1c1f" stroke="none"/><rect x="${a * 0.82}" y="${b * 0.52}" width="${a * 0.2}" height="${b * 0.26}" rx="${a * 0.06}" fill="#1c1c1f" stroke="none"/>
+              <rect x="${-a * 0.92}" y="${-b * 0.98}" width="${a * 1.84}" height="${b * 1.96}" rx="${a * 0.4}" fill="${col}" fill-opacity=".92"/>
+              <path d="M${-a * 0.7} ${b * 0.28} L${-a * 0.58} ${b * 0.08} H${a * 0.58} L${a * 0.7} ${b * 0.28} Z" fill="#33465c" stroke="none"/>
+              <rect x="${-a * 0.62}" y="${-b * 0.42}" width="${a * 1.24}" height="${b * 0.5}" rx="${a * 0.12}" fill="${col}" stroke="none"/>
+              <path d="M${-a * 0.66} ${-b * 0.5} L${-a * 0.56} ${-b * 0.68} H${a * 0.56} L${a * 0.66} ${-b * 0.5} Z" fill="#33465c" stroke="none"/>
+              <rect x="${-a * 0.78}" y="${b * 0.9}" width="${a * 0.3}" height="${b * 0.05}" rx="${a * 0.02}" fill="#FFF1B8" stroke="none"/><rect x="${a * 0.48}" y="${b * 0.9}" width="${a * 0.3}" height="${b * 0.05}" rx="${a * 0.02}" fill="#FFF1B8" stroke="none"/></g>`;
+          }
+          g += `<g data-i="${i}">${shape}
             <text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2}" font-size=".16" text-anchor="middle" dominant-baseline="middle" fill="#2C2C2A" pointer-events="none">${label}</text></g>`;
           if (sel) g += `<rect data-i="${i}" data-h="se" x="${x1 - 0.09}" y="${y1 - 0.09}" width=".18" height=".18" fill="${selCol}" style="cursor:nwse-resize"/>`;
           if (sel) g += `<g data-a="rot" style="cursor:pointer"><title>Rotate 90°</title><circle cx="${x1}" cy="${y0}" r=".16" fill="${selCol}"/><text x="${x1}" y="${y0}" font-size=".22" text-anchor="middle" dominant-baseline="central" fill="#fff" pointer-events="none">↻</text></g>`;
@@ -808,6 +824,7 @@
         it.y = [r2(ny0), r2(ny0 + nh)];
         if (it.back) it.back = cw[it.back];
         if (it.head) it.head = cw[it.head];
+        if (it.front) it.front = cw[it.front];
       } else if (it.side && it.from != null) {
         const side = cw[it.side];
         const len = side === "n" || side === "s" ? W : D;

@@ -778,6 +778,42 @@
           if (head === "e") { list.push({ x: [x1 - hb, x1], y: [y0, y1], z: [0, 1.0], col: shade(col, 0.85) }); list.push({ x: [x1 - hb - 0.05 - pw, x1 - hb - 0.05], y: [y0 + 0.1, y1 - 0.1], z: [0.55, 0.65], col: "#FFFFFF" }); }
           return parts(list);
         }
+        case "car": {
+          // A parked car, built from a side profile (boot, rear window, roof, windscreen, bonnet) pushed across the car's width,
+          // with side windows, wheels and lights. The nose points the way `front` says (default: along the long side).
+          const col = it.color || "#378ADD";
+          const [x0, x1] = [Math.min(...it.x), Math.max(...it.x)], [y0, y1] = [Math.min(...it.y), Math.max(...it.y)];
+          const front = it.front || (y1 - y0 >= x1 - x0 ? "s" : "e");
+          const alongY = front === "n" || front === "s", len = alongY ? y1 - y0 : x1 - x0, wid = alongY ? x1 - x0 : y1 - y0;
+          const sc = Math.min(1.4, len / 4.6);                                   // a shorter car is a smaller car
+          const Wd = (u, v, z) => {
+            const L = front === "s" ? y0 + u * len : front === "n" ? y1 - u * len : front === "e" ? x0 + u * len : x1 - u * len, T = (alongY ? x0 : y0) + v * wid;
+            return alongY ? [T, L, z * sc] : [L, T, z * sc];
+          };
+          const cc = (p) => p.reduce((a, q) => a + depth(q[0], q[1]), 0) / p.length;
+          const V0 = 0.04, V1 = 0.96, zb = 0.25;
+          const top = [[0, 0.55], [0.02, 0.8], [0.24, 0.84], [0.36, 1.28], [0.62, 1.3], [0.76, 0.88], [0.97, 0.8], [1, 0.52]];
+          const kinds = ["body", "body", "glass", "roof", "glass", "body", "body"];
+          const body = dim(col), glass = dim("#3d526b"), roof = dim(shade(col, 1.08)), tyre = dim("#1c1c1f"), rim = dim("#9a9a9a");
+          const side = (v) => {
+            const prof = poly([...[[0, zb], [1, zb]].map(([u, z]) => Wd(u, v, z)), ...top.slice().reverse().map(([u, z]) => Wd(u, v, z))], shade(col, 0.74));
+            const win = poly([[0.26, 0.87], [0.37, 1.24], [0.61, 1.26], [0.74, 0.9]].map(([u, z]) => Wd(u, v + (v < 0.5 ? -0.004 : 0.004), z)), glass);
+            const wheel = (uc) => {
+              const ring = (r) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * 2 * Math.PI; return Wd(uc + (r * Math.cos(a)) / (len / sc), v + (v < 0.5 ? -0.01 : 0.01), 0.33 + r * Math.sin(a)); });
+              return poly(ring(0.33), tyre) + poly(ring(0.17), rim);
+            };
+            return prof + win + wheel(0.19) + wheel(0.8);
+          };
+          const sideV = depth(...Wd(0.5, V0, 0.5)) >= depth(...Wd(0.5, V1, 0.5)) ? [V1, V0] : [V0, V1];     // far side first
+          const quads = top.slice(0, -1).map((a, k) => {
+            const b = top[k + 1], pts = [Wd(a[0], V0, a[1]), Wd(b[0], V0, b[1]), Wd(b[0], V1, b[1]), Wd(a[0], V1, a[1])];
+            return { pts, d: cc(pts), f: kinds[k] === "glass" ? glass : kinds[k] === "roof" ? roof : body };
+          }).sort((a, b) => a.d - b.d);
+          const end = (u, z1) => poly([[V0, zb], [V1, zb], [V1, z1], [V0, z1]].map(([v, z]) => Wd(u, v, z)), shade(col, 0.6));
+          const lamp = (u, v0, v1, f) => poly([[v0, 0.4], [v1, 0.4], [v1, 0.5], [v0, 0.5]].map(([v, z]) => Wd(u, v, z)), dim(f));
+          return side(sideV[0]) + end(0, 0.55) + end(1, 0.52) + lamp(1, 0.1, 0.3, "#FFF1B8") + lamp(1, 0.7, 0.9, "#FFF1B8") + lamp(0, 0.1, 0.3, "#D83A3A") + lamp(0, 0.7, 0.9, "#D83A3A")
+            + quads.map((q) => poly(q.pts, q.f)).join("") + side(sideV[1]);
+        }
         case "tv": {
           const frame = poly([wallPt(it.side, it.from, it.z[0], 0.03), wallPt(it.side, it.to, it.z[0], 0.03), wallPt(it.side, it.to, it.z[1], 0.03), wallPt(it.side, it.from, it.z[1], 0.03)], "#2C2C2A");
           const m = tvMedia(it);

@@ -79,3 +79,7 @@ In the daytime, windows and glass doors let light into the room. How much depend
 ## TV picture
 
 A TV can show what is playing on it. In the editor, select the TV and add one or more media players under "Show what is playing from these media players". The first one that is playing wins (then the first that is paused). The screen shows its cover art or picture, dimmed when paused, and a playing TV casts a cool glow on the wall and floor in front of it. Stored as `media: ["media_player.a", ...]` on the TV.
+
+## Car
+
+Add a **Car** from the furniture palette. It draws as a proper car in the room picture (wheels, windows, roof, headlights and tail lights) and as a top-down car on the floor plan. Set **Nose points to** to say which way it faces, and pick its colour. Stored as `type: "car"` with `x`, `y`, `front` and `color`.
