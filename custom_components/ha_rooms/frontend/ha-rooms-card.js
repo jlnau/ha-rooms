@@ -201,6 +201,21 @@
       faces.sort((a, b) => a.d - b.d);
       return faces.slice(2).map((fc) => poly(fc.pts, fc.f)).join("") + poly([[x0, y0, z[1]], [x1, y0, z[1]], [x1, y1, z[1]], [x0, y1, z[1]]], col);
     };
+    // A prism: any flat outline (a list of [x, y] floor points) pulled up from z0 to z1. Only the sides that face the viewer are drawn, far ones first.
+    const prism = (pts, z0, z1, col) => {
+      col = dim(col);
+      const w = pts.map(([x, y]) => rp(x, y));
+      let A = 0;
+      w.forEach((p, k) => { const q = w[(k + 1) % w.length]; A += p[0] * q[1] - q[0] * p[1]; });
+      const sg = A > 0 ? 1 : -1, fs = [];
+      w.forEach((p, k) => {
+        const q = w[(k + 1) % w.length], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1, n = [(dy * sg) / len, (-dx * sg) / len], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        if (depth(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05) <= depth(m[0], m[1])) return;
+        fs.push({ d: depth(m[0], m[1]), s: poly([[p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1]], shade(col, Math.abs(n[0]) > Math.abs(n[1]) ? 0.68 : 0.82)) });
+      });
+      fs.sort((a, b) => a.d - b.d);
+      return fs.map((f) => f.s).join("") + poly(w.map((p) => [p[0], p[1], z1]), col);
+    };
     const boxDepth = (b) => Math.max(...[[b.x[0], b.y[0]], [b.x[1], b.y[0]], [b.x[0], b.y[1]], [b.x[1], b.y[1]]].map(([px, py]) => { const q = rp(px, py); return depth(q[0], q[1]); }));
     const parts = (list) => list.map((b) => ({ ...b, d: boxDepth(b) + b.z[0] * 0.001 })).sort((a, b) => a.d - b.d).map((b) => box(b.x, b.y, b.z, b.col)).join("");
 
@@ -364,6 +379,14 @@
       if (it.at) { const r = it.type === "plant" || it.type === "fountain" ? 0.2 : 0.15, [x, y] = it.at; return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map((p) => T(p[0], p[1])); }
       return null;
     };
+    // A couch shaped like an L is two rectangles for ordering purposes.
+    const footprints = (it) => {
+      if (it.type !== "lcouch" || !it.x || !it.y) return null;
+      const cn = it.corner || "nw", x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y), Wd = x1 - x0, Hd = y1 - y0, d = Math.min(Number(it.arm || 0.9), Wd - 0.2, Hd - 0.2);
+      const wx = cn[1] === "w", wy = cn[0] === "n", R = rotOf(it);
+      const q = (a, b) => { const p = rpWith(R, wx ? x0 + a : x1 - a, wy ? y0 + b : y1 - b); return T(p[0], p[1]); };
+      return [[q(0, 0), q(Wd, 0), q(Wd, d), q(0, d)], [q(0, d), q(d, d), q(d, Hd), q(0, Hd)]];
+    };
     const axesOf = (fp) => {
       const ax = [];
       for (let i = 0; i < fp.length; i++) {
@@ -376,7 +399,7 @@
       return ax;
     };
     // -1: a is behind b, 1: a is in front of b, 0: they don't decide it (overlapping footprints).
-    const compare = (a, b) => {
+    const compare1 = (a, b) => {
       for (const n of axesOf(a.fp).concat(axesOf(b.fp))) {
         const toward = n[0] + n[1];
         if (Math.abs(toward) < 1e-6) continue;
@@ -387,7 +410,13 @@
       }
       return 0;
     };
-    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it) })).concat(leaves);
+    const compare = (a, b) => {
+      if (!a.fps && !b.fps) return compare1(a, b);
+      const rs = [];
+      for (const pa of a.fps || [a.fp]) for (const pb of b.fps || [b.fp]) rs.push(compare1({ fp: pa }, { fp: pb }));
+      return rs.every((r) => r === rs[0]) ? rs[0] : 0;
+    };
+    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it), fps: footprints(it) })).concat(leaves);
     const last = list.filter((x) => !x.fp).sort((a, b) => a.d - b.d);
     const nodes = list.filter((x) => x.fp);
     const behind = nodes.map(() => new Set());
@@ -770,20 +799,20 @@
           return parts(list);
         }
         case "lcouch": {
-          // L-shaped corner couch: two legs of seat depth `arm` along the two walls that meet at `corner`. Drag-sizable like any box.
+          // L-shaped corner couch: one seat and one back, each an L-shaped solid, with an arm at each end. Legs are `arm` deep.
           const col = it.color || "#888780", zs = Number(it.seat || 0.42), cn = it.corner || "nw", d0 = Number(it.arm || 0.9);
           const [x0, x1] = [Math.min(...it.x), Math.max(...it.x)], [y0, y1] = [Math.min(...it.y), Math.max(...it.y)];
           const Wd = x1 - x0, Hd = y1 - y0, d = Math.min(d0, Wd - 0.2, Hd - 0.2), bt = 0.22, at = 0.15, bk = shade(col, 0.92);
           const wx = cn[1] === "w", wy = cn[0] === "n";
           const X = (a, b) => (wx ? [x0 + a, x0 + b] : [x1 - b, x1 - a]), Y = (a, b) => (wy ? [y0 + a, y0 + b] : [y1 - b, y1 - a]);
-          return parts([
-            { x: X(0, Wd), y: Y(0, d), z: [0, zs], col },
-            { x: X(0, d), y: Y(d, Hd), z: [0, zs], col },
-            { x: X(0, Wd), y: Y(0, bt), z: [zs, 0.85], col: bk },
-            { x: X(0, bt), y: Y(bt, Hd), z: [zs, 0.85], col: bk },
-            { x: X(Wd - at, Wd), y: Y(bt, d), z: [zs, 0.62], col },
-            { x: X(bt, d), y: Y(Hd - at, Hd), z: [zs, 0.62], col },
-          ]);
+          const pt2 = ([a, b]) => [wx ? x0 + a : x1 - a, wy ? y0 + b : y1 - b];
+          const L = (t) => [[0, 0], [Wd, 0], [Wd, t], [t, t], [t, Hd], [0, Hd]].map(pt2);
+          const pieces = [
+            { s: () => prism(L(bt), zs, 0.85, bk), c: pt2([(Wd + bt) / 2 * 0.5, (Hd + bt) / 2 * 0.5]) },
+            { s: () => box(X(Wd - at, Wd), Y(bt, d), [zs, 0.62], col), c: pt2([Wd - at / 2, (bt + d) / 2]) },
+            { s: () => box(X(bt, d), Y(Hd - at, Hd), [zs, 0.62], col), c: pt2([(bt + d) / 2, Hd - at / 2]) },
+          ].map((p) => { const r = rp(p.c[0], p.c[1]); return { s: p.s, d: depth(r[0], r[1]) }; }).sort((a, b) => a.d - b.d);
+          return prism(L(d), 0, zs, col) + pieces.map((p) => p.s()).join("");
         }
         case "table": {
           const col = it.color || "#BA7517", h = Number(it.h || 0.75), leg = shade(col, 0.7);
