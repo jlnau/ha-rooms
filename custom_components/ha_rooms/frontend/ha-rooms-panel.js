@@ -319,7 +319,7 @@
       const el = this.shadowRoot.getElementById("prev");
       if (!el || !this._edit) return;
       let r;
-      try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e) }); } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
+      try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e), edit: true }); this._unP = r.unP; } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
       el.innerHTML = `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="hint">${r.onCount} of ${r.lights.length} lights on right now</div>`;
     }
 
@@ -376,10 +376,11 @@
       }
       const cat = CATALOGUE[it.type] || { label: it.type, fields: [] };
       const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
-      const fieldHtml = (cat.fields || []).map(([path, label, kind]) => {
+      const fieldList = (cat.fields || []).concat(isLight && !(cat.fields || []).some((f) => f[0] === "icon") ? [["icon", "Icon on the light (more visible)", "icon"]] : []);
+      const fieldHtml = fieldList.map(([path, label, kind]) => {
         const v = getPath(it, path);
         if (kind === "icon") {
-          const base = it.type === "ceiling" ? "disc" : "bulb", mdi = String(v || "").startsWith("mdi:"), opts = (it.type === "ceiling" ? [["disc", "Flat disc"]] : []).concat(this.HR.BULB_DESIGNS, [["__mdi__", "Any icon (search)…"]]);
+          const base = it.type === "ceiling" ? "disc" : it.type === "downlights" ? "bulb" : "none", mdi = String(v || "").startsWith("mdi:"), opts = (it.type === "ceiling" ? [["disc", "Flat disc"]] : base === "none" ? [["none", "No icon"]] : []).concat(this.HR.BULB_DESIGNS, [["__mdi__", "Any icon (search)…"]]);
           return `<div class="f wide"><label class="f">${label}<select data-icon-sel>${opts.map(([k, n]) => `<option value="${k}" ${(mdi ? "__mdi__" : v || base) === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>${mdi ? (customElements.get("ha-icon-picker") ? `<ha-icon-picker data-ip="1"></ha-icon-picker>` : `<input type="text" data-item="${path}" value="${esc(v)}" placeholder="mdi:lightbulb">`) : ""}</div>`;
         }
         if (kind === "corner") return `<label class="f">${label}<select data-item="${path}">${[["nw", "North-west corner"], ["ne", "North-east corner"], ["se", "South-east corner"], ["sw", "South-west corner"]].map(([k, n]) => `<option value="${k}" ${(v || "nw") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -572,7 +573,25 @@
     }
 
     // ---------- Dragging on the plan ----------
+    // A spot in the preview, turned back into room coordinates at the given height.
+    _toRoomPrev(e, z) {
+      const svg = this.shadowRoot.querySelector("#prev svg");
+      if (!svg || !this._unP) return null;
+      const p = svg.createSVGPoint();
+      p.x = e.clientX; p.y = e.clientY;
+      const q = p.matrixTransform(svg.getScreenCTM().inverse());
+      return this._unP(q.x, q.y, z);
+    }
+    _refZ(it) {
+      if (it.x && it.y) return it.type === "table" ? Number(it.h || 0.75) : it.type === "fridge" ? Number(it.h || 0.85) : it.type === "bed" ? 0.55 : it.type === "couch" || it.type === "lcouch" ? Number(it.seat || 0.42) : it.type === "car" ? 0.6 : it.type === "rug" ? 0 : it.z ? Math.max(...it.z) : 0.5;
+      if (it.points) return it.type === "pendant" ? Number(it.drop || 1.6) : it.h != null && it.h !== "" ? Number(it.h) : 2.6;
+      if (it.at) return it.type === "floor_lamp" ? Number(it.h || 1.55) * 0.5 : Number(it.at[2] || (it.type === "ceiling" ? 2.6 : 0));
+      if (it.z) return (Number(it.z[0]) + Number(it.z[1])) / 2;
+      if (it.from && it.from.length > 2) return Number(it.from[2]);
+      return 0;
+    }
     _toRoom(e) {
+      if (this._drag && this._drag.prevZ != null) return this._toRoomPrev(e, this._drag.prevZ);
       const svg = this.shadowRoot.getElementById("plansvg");
       if (!svg) return null;
       const p = svg.createSVGPoint();
@@ -605,6 +624,24 @@
         const itm = this._edit.room.items[this._sel];
         this._litDrag.had = Array.isArray(itm.lit) ? itm.lit.slice() : null;
         window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+        return;
+      }
+      const pv = e.target.closest && e.target.closest("[data-ix]");
+      if (pv && this._edit && this.shadowRoot.getElementById("prev").contains(pv)) {
+        // Pick an item up in the 3D preview and drag it: the floor plan and the preview follow.
+        const i = Number(pv.dataset.ix), it0 = this._edit.room.items[i];
+        if (!it0) return;
+        const z = this._refZ(it0), p0 = this._toRoomPrev(e, z);
+        if (!p0) return;
+        e.preventDefault();
+        const changedSel = this._sel !== i;
+        this._sel = i; this._selPt = null;
+        this._drag = { i, h: null, pi: null, start: p0, orig: clone(it0), moved: false, prevZ: z };
+        window.addEventListener("pointermove", this._move);
+        window.addEventListener("pointerup", this._up);
+        window.addEventListener("pointercancel", this._up);
+        this._renderPlan();
+        if (changedSel) this._renderProps();
         return;
       }
       const t = e.target.closest && e.target.closest("[data-i]");
@@ -814,7 +851,7 @@
       if (t.dataset.iconSel != null && this._sel != null) {
         const it = rm.items[this._sel];
         if (t.value === "__mdi__") { it.icon = "mdi:lightbulb"; this._loadIconPicker(); }
-        else if (t.value === "bulb" || t.value === "disc") delete it.icon;
+        else if (t.value === "bulb" || t.value === "disc" || t.value === "none") { if (!(t.value === "bulb" && it.type !== "downlights")) delete it.icon; else it.icon = "bulb"; }
         else it.icon = t.value;
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
         return;

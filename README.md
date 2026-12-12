@@ -98,3 +98,9 @@ Furniture and things > **L-shaped couch**. Drag the small square to resize it, s
 ## Light icon design (0.1.30)
 
 Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, round globe, candle, filament, recessed spot, tube, or **Any icon (search)** which opens Home Assistant's live-search Material Design Icons picker.
+
+## 0.1.32
+
+- Any light can have an **Icon on the light** (wall panels, strips, lamps, pendants...), drawn clearly on top without moving the light.
+- Items can be **dragged in the Preview** as well as on the floor plan.
+- The dashboard card always uses the viewing angle chosen in the designer; the card no longer has its own viewing-angle setting.

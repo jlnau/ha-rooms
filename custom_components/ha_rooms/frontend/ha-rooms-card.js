@@ -356,8 +356,10 @@
     let o = "";
     o += poly([[0, 0], [W, 0], [W, D], [0, D]], room.outdoor ? "#B4B2A9" : room.floor || "#D3C3A5");
     if (room.outdoor) for (let gx = 0.5; gx < W; gx += 0.5) o += `<polyline points="${ps([[gx, 0], [gx, D]])}" fill="none" stroke="#888780" stroke-width=".4"/>`;
+    // In the editor every item is wrapped with its index, so it can be picked up and moved in the preview.
+    const tagIx = (it, svg) => (ctx && ctx.edit && svg ? `<g data-ix="${it._i}">${svg}</g>` : svg);
     items.filter((it) => it.type === "rug").forEach((it) => {
-      o += poly(baseOf(it).map((p) => [p[0], p[1], 0.005]), it.color || "#AFA9EC");
+      o += tagIx(it, poly(baseOf(it).map((p) => [p[0], p[1], 0.005]), it.color || "#AFA9EC"));
     });
 
     backSides.forEach((side) => {
@@ -443,7 +445,7 @@
       for (const pa of a.fps || [a.fp]) for (const pb of b.fps || [b.fp]) rs.push(compare1({ fp: pa }, { fp: pb }));
       return rs.every((r) => r === rs[0]) ? rs[0] : 0;
     };
-    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it), fps: footprints(it), it })).concat(leaves);
+    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: tagIx(it, drawItem(it)), fp: footprint(it), fps: footprints(it), it })).concat(leaves);
     const last = list.filter((x) => !x.fp).sort((a, b) => a.d - b.d);
     const nodes = list.filter((x) => x.fp);
     const behind = nodes.map(() => new Set());
@@ -451,7 +453,7 @@
       const c = compare(nodes[i], nodes[j]);
       if (c < 0) behind[j].add(i); else if (c > 0) behind[i].add(j);
     }
-    underItems.forEach((it) => { o += drawItem(it); });
+    underItems.forEach((it) => { o += tagIx(it, drawItem(it)); });
     const done = new Array(nodes.length).fill(false), seq = [];
     for (let k = 0; k < nodes.length; k++) {
       let pick = -1;
@@ -788,7 +790,7 @@
       <mask id="${gid}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${uHoles}${uOcc ? `<g filter="url(#${gid}wh)">${uOcc}</g>` : ""}${holes}</mask>
       <mask id="${gid}u" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/>${uOcc ? `<g filter="url(#${gid}bk)">${uOcc}</g>` : ""}</mask></defs>
       <polygon points="${hull.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}" fill="#05070f" fill-opacity="${ambient}" mask="url(#${gid}m)" pointer-events="none"/>
-      <g pointer-events="none" style="mix-blend-mode:screen">${glows}${uGlows ? `<g mask="url(#${gid}u)">${uGlows}</g>` : ""}</g><g pointer-events="none">${stars}</g>${offMarkers()}${underMarkers()}`;
+      <g pointer-events="none" style="mix-blend-mode:screen">${glows}${uGlows ? `<g mask="url(#${gid}u)">${uGlows}</g>` : ""}</g><g pointer-events="none">${stars}</g>${offMarkers()}${underMarkers()}${iconMarkers()}`;
 
     // A strip tucked under furniture can't be seen or tapped, so it gets a small bulb to tap, drawn above everything.
     function underMarkers() {
@@ -804,12 +806,32 @@
       return m;
     }
 
+    // Any light can have a clear icon drawn on it (wall panels, strips, lamps...) without moving it. Downlights and ceiling lights use their icon as the fitting itself.
+    function iconMarkers() {
+      let m = "", n = 0;
+      items.forEach((it) => {
+        if (!it.icon || !it.entity || !HR.LIGHT_TYPES.includes(it.type) || it.type === "downlights" || it.type === "ceiling") return;
+        const pts = [];
+        if (it.type === "floor_lamp" && it.at) pts.push(P(it.at[0], it.at[1], Number(it.h || 1.55)));
+        else if (it.type === "table_lamp" && it.at) pts.push(P(it.at[0], it.at[1], Number(it.at[2] || 0.75) + 0.42));
+        else if (it.type === "pendant") (it.points || []).forEach((q) => pts.push(P(q[0], q[1], Number(it.drop || 1.6))));
+        else if (it.at) pts.push(P(it.at[0], it.at[1], Number(it.at[2] || (it.type === "spot" ? 2 : 0)) + (it.type === "spot" ? 0 : 0.4)));
+        else if (it.side && it.from != null && it.z) pts.push(P(...wallPt(it.side, (Number(it.from) + Number(it.to)) / 2, (Number(it.z[0]) + Number(it.z[1])) / 2)));
+        else if (it.from && it.to) { const [a, b] = stripEnds(it); pts.push(P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ((a[2] || 0) + (b[2] || 0)) / 2)); }
+        const on = allEnts(it).some((e) => isOn(e)), col = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : on ? colOf(allEnts(it).find((e) => isOn(e))) : "#05070f";
+        pts.forEach((q) => {
+          m += tagIx(it, `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}" style="cursor:pointer"><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="14" fill="${on ? col : "#05070f"}" fill-opacity="${on ? 0.35 : 0.55}" stroke="#E6E3D8" stroke-opacity=".6" stroke-width="1"/>${HR.bulb(Number(q[0]), Number(q[1]), 17, `${clipId}ic${n++}`, on, it.icon)}</g>`);
+        });
+      });
+      return m;
+    }
+
     // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
       // Anything nearer the viewer than the light (a couch in front of a floor lamp) is cut out of the redraw, so it still hides the light.
       let n = 0;
       return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !allEnts(it).some((e) => isOn(e)) && it.mount !== "under").map((it) => {
-        const art = drawItem(it), k = seq.findIndex((x) => x.it === it);
+        const art = tagIx(it, drawItem(it)), k = seq.findIndex((x) => x.it === it);
         const occ = k < 0 ? "" : seq.slice(k + 1).filter((x) => x.fp && !(x.it && HR.LIGHT_TYPES.includes(x.it.type))).map((x) => x.svg).join("");
         if (!occ) return art;
         const id = `${gid}o${n++}`;
@@ -1057,7 +1079,9 @@
       return "";
     }
 
-    return { svg: o, VW, VH, lights, onCount };
+    // Turns a point on the screen back into a spot on the floor plan, for a given height. The editor uses it to move things in the preview.
+    const unP = (sx, sy, z) => { const a = P(0, 0, z), bx = P(1, 0, z), by = P(0, 1, z), m11 = bx[0] - a[0], m12 = by[0] - a[0], m21 = bx[1] - a[1], m22 = by[1] - a[1], det = m11 * m22 - m12 * m21 || 1e-9, dx = sx - a[0], dy = sy - a[1]; return [(dx * m22 - m12 * dy) / det, (m11 * dy - m21 * dx) / det]; };
+    return { svg: o, VW, VH, lights, onCount, unP };
   };
 
   // ---------- Card ----------
@@ -1102,7 +1126,7 @@
         this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px;color:var(--secondary-text-color)">${waiting ? "Loading room…" : this._c && this._c.room ? "Room not found: " + esc(this._c.room) + ". Open Rooms in the sidebar to check it." : "Choose a room in the card editor."}</div></ha-card>`;
         return;
       }
-      const r = HR.renderRoom(room, { st: (e) => this._st(e), view: this._c.view, weather: this._c.weather_entity || this._wxId(this._hass) });
+      const r = HR.renderRoom(room, { st: (e) => this._st(e), weather: this._c.weather_entity || this._wxId(this._hass) });
       const title = this._c.title != null && this._c.title !== "" ? this._c.title : room.name;
       const chips = (room.extra || []).filter((e) => this._st(e) && this._st(e).state !== "unavailable").map((e) => {
         const st = this._st(e), on = st.state === "on";
@@ -1249,12 +1273,11 @@
       const schema = [
         { name: "room", required: true, selector: { select: { mode: "dropdown", options: HR.getOrder().map((k) => ({ value: k, label: rooms[k].name })) } } },
         { name: "title", selector: { text: {} } },
-        { name: "view", selector: { select: { mode: "dropdown", options: [{ value: "", label: "Room default" }, ...Object.entries(VIEWS).map(([value, label]) => ({ value, label }))] } } },
         { name: "hide_title", selector: { boolean: {} } },
       ];
       if (!this._form) {
         this._form = document.createElement("ha-form");
-        this._form.computeLabel = (s) => ({ room: "Room", title: "Title (optional)", view: "Viewing angle", hide_title: "Hide the title row" }[s.name] || s.name);
+        this._form.computeLabel = (s) => ({ room: "Room", title: "Title (optional)", hide_title: "Hide the title row" }[s.name] || s.name);
         this._form.addEventListener("value-changed", (e) => {
           const v = { ...e.detail.value };
           Object.keys(v).forEach((k) => { if (v[k] === "" || v[k] == null || v[k] === false) delete v[k]; });
