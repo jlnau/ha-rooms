@@ -174,12 +174,24 @@
       return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
     };
     const leaves = [];
+    // Furniture can be turned by any angle (the editor offers 45 degree steps). While an item is drawn, RT holds its turn.
+    let RT = null;
+    const rotOf = (it) => { const a = Number(it.rot) || 0; if (!a || !it.x || !it.y) return null; const r = (a * Math.PI) / 180; return { c: Math.cos(r), s: Math.sin(r), cx: (it.x[0] + it.x[1]) / 2, cy: (it.y[0] + it.y[1]) / 2 }; };
+    const rpWith = (R, x, y) => (R ? [R.cx + (x - R.cx) * R.c - (y - R.cy) * R.s, R.cy + (x - R.cx) * R.s + (y - R.cy) * R.c] : [x, y]);
+    const rp = (x, y) => rpWith(RT, x, y);
+    const baseOf = (it) => { const R = rotOf(it), x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y); return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => rpWith(R, x, y)); };
 
     // Box with correct face order for the view
     const box = (x, y, z, col) => {
       col = dim(col);
       const x0 = Math.min(x[0], x[1]), x1 = Math.max(x[0], x[1]), y0 = Math.min(y[0], y[1]), y1 = Math.max(y[0], y[1]);
       const front = shade(col, 0.82), side = shade(col, 0.68);
+      if (RT) {
+        const b = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([px, py]) => rp(px, py));
+        const fs = b.map((p, i) => { const q = b[(i + 1) % 4], pts = [[p[0], p[1], z[0]], [q[0], q[1], z[0]], [q[0], q[1], z[1]], [p[0], p[1], z[1]]]; return { f: i % 2 === 0 ? front : side, pts, d: pts.reduce((a, r) => a + depth(r[0], r[1]), 0) }; });
+        fs.sort((a, b2) => a.d - b2.d);
+        return fs.slice(2).map((fc) => poly(fc.pts, fc.f)).join("") + poly(b.map((p) => [p[0], p[1], z[1]]), col);
+      }
       const faces = [
         { f: front, pts: [[x0, y1, z[0]], [x1, y1, z[0]], [x1, y1, z[1]], [x0, y1, z[1]]] },
         { f: front, pts: [[x0, y0, z[0]], [x1, y0, z[0]], [x1, y0, z[1]], [x0, y0, z[1]]] },
@@ -189,7 +201,7 @@
       faces.sort((a, b) => a.d - b.d);
       return faces.slice(2).map((fc) => poly(fc.pts, fc.f)).join("") + poly([[x0, y0, z[1]], [x1, y0, z[1]], [x1, y1, z[1]], [x0, y1, z[1]]], col);
     };
-    const boxDepth = (b) => Math.max(depth(b.x[0], b.y[0]), depth(b.x[1], b.y[0]), depth(b.x[0], b.y[1]), depth(b.x[1], b.y[1]));
+    const boxDepth = (b) => Math.max(...[[b.x[0], b.y[0]], [b.x[1], b.y[0]], [b.x[0], b.y[1]], [b.x[1], b.y[1]]].map(([px, py]) => { const q = rp(px, py); return depth(q[0], q[1]); }));
     const parts = (list) => list.map((b) => ({ ...b, d: boxDepth(b) + b.z[0] * 0.001 })).sort((a, b) => a.d - b.d).map((b) => box(b.x, b.y, b.z, b.col)).join("");
 
     // Doors and windows; an opening with a sensor shows whether it is open.
@@ -303,7 +315,7 @@
     o += poly([[0, 0], [W, 0], [W, D], [0, D]], room.outdoor ? "#B4B2A9" : room.floor || "#D3C3A5");
     if (room.outdoor) for (let gx = 0.5; gx < W; gx += 0.5) o += `<polyline points="${ps([[gx, 0], [gx, D]])}" fill="none" stroke="#888780" stroke-width=".4"/>`;
     items.filter((it) => it.type === "rug").forEach((it) => {
-      o += poly([[it.x[0], it.y[0], 0.005], [it.x[1], it.y[0], 0.005], [it.x[1], it.y[1], 0.005], [it.x[0], it.y[1], 0.005]], it.color || "#AFA9EC");
+      o += poly(baseOf(it).map((p) => [p[0], p[1], 0.005]), it.color || "#AFA9EC");
     });
 
     backSides.forEach((side) => {
@@ -338,7 +350,7 @@
     const underItems = items.filter((it) => it.type === "strip" && it.mount === "under");
     const order = (it) => {
       if (it.type === "downlights" || it.type === "pendant" || it.type === "ceiling") return 1000;
-      if (it.x && it.y) return boxDepth(it) - 0.01 + (it.z ? it.z[0] * 0.001 : 0);
+      if (it.x && it.y) { const prev = RT; RT = rotOf(it); const dd = boxDepth(it); RT = prev; return dd - 0.01 + (it.z ? it.z[0] * 0.001 : 0); }
       const r = refPt(it);
       return depth(r[0], r[1]) + (it.at && it.at[2] > 0 ? 20 : 0);
     };
@@ -346,10 +358,10 @@
     // coordinates); two footprints that a line can separate tell us which one is nearer the viewer.
     const footprint = (it) => {
       if (it.type === "downlights" || it.type === "pendant" || it.type === "ceiling") return null;
-      if (it.x && it.y) return [[it.x[0], it.y[0]], [it.x[1], it.y[0]], [it.x[1], it.y[1]], [it.x[0], it.y[1]]].map((p) => T(p[0], p[1]));
+      if (it.x && it.y) return baseOf(it).map((p) => T(p[0], p[1]));
       if (it.side && it.from != null) { const a = wallPt(it.side, it.from, 0, 0.02), b = wallPt(it.side, it.to, 0, 0.02); return [T(a[0], a[1]), T(b[0], b[1])]; }
       if (it.from && it.to) return [T(it.from[0], it.from[1]), T(it.to[0], it.to[1])];
-      if (it.at) { const r = it.type === "plant" ? 0.2 : 0.15, [x, y] = it.at; return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map((p) => T(p[0], p[1])); }
+      if (it.at) { const r = it.type === "plant" || it.type === "fountain" ? 0.2 : 0.15, [x, y] = it.at; return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map((p) => T(p[0], p[1])); }
       return null;
     };
     const axesOf = (fp) => {
@@ -735,7 +747,8 @@
       return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !allEnts(it).some((e) => isOn(e)) && it.mount !== "under").map(drawItem).join("");
     }
 
-    function drawItem(it) {
+    function drawItem(it) { const prev = RT; RT = rotOf(it); try { return drawItemRaw(it); } finally { RT = prev; } }
+    function drawItemRaw(it) {
       const es = allEnts(it), onEs = es.filter((e) => isOn(e)), on = onEs.length > 0;
       const c = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : onEs.length ? colOf(onEs[0]) : it.entity ? colOf(it.entity) : "#FAC775";
       const off = "#B4B2A9";
@@ -788,7 +801,8 @@
           const sc = Math.min(1.4, len / 4.6);                                   // a shorter car is a smaller car
           const Wd = (u, v, z) => {
             const L = front === "s" ? y0 + u * len : front === "n" ? y1 - u * len : front === "e" ? x0 + u * len : x1 - u * len, T = (alongY ? x0 : y0) + v * wid;
-            return alongY ? [T, L, z * sc] : [L, T, z * sc];
+            const w = alongY ? rp(T, L) : rp(L, T);
+            return [w[0], w[1], z * sc];
           };
           const cc = (p) => p.reduce((a, q) => a + depth(q[0], q[1]), 0) / p.length;
           const V0 = 0.04, V1 = 0.96, zb = 0.25;
@@ -813,6 +827,43 @@
           const lamp = (u, v0, v1, f) => poly([[v0, 0.4], [v1, 0.4], [v1, 0.5], [v0, 0.5]].map(([v, z]) => Wd(u, v, z)), dim(f));
           return side(sideV[0]) + end(0, 0.55) + end(1, 0.52) + lamp(1, 0.1, 0.3, "#FFF1B8") + lamp(1, 0.7, 0.9, "#FFF1B8") + lamp(0, 0.1, 0.3, "#D83A3A") + lamp(0, 0.7, 0.9, "#D83A3A")
             + quads.map((q) => poly(q.pts, q.f)).join("") + side(sideV[1]);
+        }
+        case "fridge": {
+          // A bar fridge: a white cabinet with a door (and a small freezer box) on the `front` side. Things can sit on top of it.
+          const col = it.color || "#E8E6DE", h = Number(it.h || 0.85), fr = it.front || "s";
+          const [x0, x1] = [Math.min(...it.x), Math.max(...it.x)], [y0, y1] = [Math.min(...it.y), Math.max(...it.y)];
+          const body = box(it.x, it.y, [0, h], col);
+          const e = 0.012, ay = fr === "n" || fr === "s";
+          const a0 = (ay ? x0 : y0) + 0.03, a1 = (ay ? x1 : y1) - 0.03;
+          const plane = fr === "s" ? y1 + e : fr === "n" ? y0 - e : fr === "e" ? x1 + e : x0 - e;
+          const quad = (b0, b1, z0, z1) => (ay ? [[b0, plane, z0], [b1, plane, z0], [b1, plane, z1], [b0, plane, z1]] : [[plane, b0, z0], [plane, b1, z0], [plane, b1, z1], [plane, b0, z1]]).map(([px, py, pz]) => { const q = rp(px, py); return [q[0], q[1], pz]; });
+          // visible when the door's side is nearer the viewer than the opposite side
+          const fx = ay ? (x0 + x1) / 2 : plane, fy = ay ? plane : (y0 + y1) / 2, ox = ay ? (x0 + x1) / 2 : (x0 + x1) - plane, oy = ay ? (y0 + y1) - plane : (y0 + y1) / 2;
+          const fW = rp(fx, fy), oW = rp(ox, oy), vis = depth(fW[0], fW[1]) > depth(oW[0], oW[1]);
+          if (!vis) return body;
+          const dc = dim(shade(col, 0.96)), line = dim("#6b6b66"), grip = dim("#9a9a94");
+          const mk = (b0, b1, z0, z1, f) => poly(quad(b0, b1, z0, z1), f);
+          const fz = h - 0.24;
+          const gx = ay ? (fr === "s" ? a1 - 0.06 : a0 + 0.06) : (fr === "e" ? a1 - 0.06 : a0 + 0.06);
+          return body + mk(a0, a1, 0.05, fz - 0.01, dc) + mk(a0, a1, fz + 0.01, h - 0.03, dim(shade(col, 0.9))) + mk(a0, a1, fz - 0.01, fz + 0.01, line)
+            + mk(gx - 0.012, gx + 0.012, 0.3, 0.62, grip) + mk(gx - 0.012, gx + 0.012, fz + 0.04, fz + 0.16, grip);
+        }
+        case "fountain": {
+          // A small tabletop plant water feature: a bowl with a plant and a little fountain. It runs when its switch is on.
+          const [x, y] = it.at, z = Number(it.at[2] || 0), b = pt(x, y, z), bx = Number(b[0]), by = Number(b[1]);
+          const water = on ? "#4FB7F5" : dim("#5B6F7A"), bowl = dim("#7C8A90"), rimc = dim("#A9B4B8"), leaf = dim("#639922"), leaf2 = dim("#7DB92F");
+          const jets = on ? `<g fill="none" stroke="#B5E4FF" stroke-width="1.3" stroke-linecap="round" opacity=".9">
+              <path d="M${bx} ${by - 12} q-5 -9 -9 -1"><animate attributeName="stroke-dasharray" values="0 30;12 30;0 30" dur="1.6s" repeatCount="indefinite"/></path>
+              <path d="M${bx} ${by - 12} q5 -9 9 -1"><animate attributeName="stroke-dasharray" values="0 30;12 30;0 30" dur="1.6s" begin=".3s" repeatCount="indefinite"/></path>
+              <path d="M${bx} ${by - 12} v-6"><animate attributeName="stroke-dasharray" values="0 20;7 20;0 20" dur="1.2s" repeatCount="indefinite"/></path></g>
+            <ellipse cx="${bx}" cy="${by - 3}" rx="9" ry="3.6" fill="none" stroke="#DDF3FF" stroke-width=".7"><animate attributeName="rx" values="5;11" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="1.8s" repeatCount="indefinite"/></ellipse>
+            <circle cx="${bx - 6}" cy="${by - 14}" r="1.1" fill="#CFEFFF"><animate attributeName="cy" values="${by - 18};${by - 4}" dur="1.1s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.1s" repeatCount="indefinite"/></circle>
+            <circle cx="${bx + 6}" cy="${by - 14}" r="1.1" fill="#CFEFFF"><animate attributeName="cy" values="${by - 18};${by - 4}" dur="1.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.3s" repeatCount="indefinite"/></circle>` : "";
+          const glow = on ? `<ellipse cx="${bx}" cy="${by - 3}" rx="20" ry="10" fill="#4FB7F5" opacity=".28"><animate attributeName="opacity" values=".18;.4;.18" dur="2s" repeatCount="indefinite"/></ellipse><ellipse cx="${bx}" cy="${by - 3}" rx="13" ry="6" fill="none" stroke="#7FD0FF" stroke-width="1.2" opacity=".9"/>` : "";
+          return wrap(`<circle cx="${bx}" cy="${by - 8}" r="16" fill="transparent"/>${glow}
+            <ellipse cx="${bx}" cy="${by}" rx="12" ry="5.6" fill="${bowl}"/><rect x="${bx - 12}" y="${by - 3}" width="24" height="3" fill="${bowl}"/>
+            <ellipse cx="${bx}" cy="${by - 3}" rx="12" ry="5.2" fill="${rimc}"/><ellipse cx="${bx}" cy="${by - 3}" rx="9.6" ry="4" fill="${water}"/>
+            <path d="M${bx - 2} ${by - 4} q-7 -4 -9 -12 q7 0 9 12 Z" fill="${leaf}"/><path d="M${bx + 2} ${by - 4} q7 -5 9 -13 q-8 1 -9 13 Z" fill="${leaf2}"/><path d="M${bx} ${by - 4} q-1 -8 2 -14 q2 7 -2 14 Z" fill="${leaf}"/>${jets}`);
         }
         case "tv": {
           const frame = poly([wallPt(it.side, it.from, it.z[0], 0.03), wallPt(it.side, it.to, it.z[0], 0.03), wallPt(it.side, it.to, it.z[1], 0.03), wallPt(it.side, it.from, it.z[1], 0.03)], "#2C2C2A");
@@ -912,7 +963,7 @@
           return wrap(`<circle cx="${b[0]}" cy="${b[1] - 6}" r="12" fill="transparent"/><ellipse cx="${b[0]}" cy="${b[1] - 4}" rx="7" ry="5" fill="${on ? "#7F77DD" : dim("#5F5E5A")}"/><circle cx="${b[0]}" cy="${b[1] - 7}" r="2" fill="${on ? "#CECBF6" : dim("#888780")}"/>`);
         }
         case "plant": {
-          const b = pt(it.at[0], it.at[1], 0);
+          const b = pt(it.at[0], it.at[1], Number(it.at[2] || 0));
           return `<rect x="${b[0] - 4}" y="${b[1] - 7}" width="8" height="7" fill="${dim("#854F0B")}"/><ellipse cx="${b[0]}" cy="${b[1] - 17}" rx="7" ry="11" fill="${dim("#639922")}"/>`;
         }
       }

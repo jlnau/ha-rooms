@@ -32,12 +32,17 @@
     bed: { label: "Bed", icon: "mdi:bed", xy: true, fields: [...XY, ["head", "Head against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.8), r2(W / 2 + 0.8)], y: [0.05, 2.1], head: "n", color: "#888780" }) },
     box: { label: "Cupboard or bench", icon: "mdi:cupboard", xy: true, fields: [...XY, ["z.0", "Bottom height"], ["z.1", "Top height"], ["color", "Colour", "color"]], make: (W) => ({ x: [r2(W / 2 - 0.6), r2(W / 2 + 0.6)], y: [0, 0.6], z: [0, 0.9], color: "#D3D1C7" }) },
     car: { label: "Car", icon: "mdi:car", xy: true, fields: [...XY, ["front", "Nose points to", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.95), r2(W / 2 + 0.95)], y: [r2(D / 2 - 2.3), r2(D / 2 + 2.3)], front: "s", color: "#378ADD" }) },
+    fridge: { label: "Bar fridge", icon: "mdi:fridge-outline", xy: true, fields: [...XY, ["h", "Height (things can sit on top)"], ["front", "Door faces", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.25), r2(W / 2 + 0.25)], y: [r2(D / 2 - 0.27), r2(D / 2 + 0.28)], h: 0.85, front: "s", color: "#E8E6DE" }) },
     rug: { label: "Rug", icon: "mdi:rug", xy: true, fields: [...XY, ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1), r2(W / 2 + 1)], y: [r2(D / 2 - 0.7), r2(D / 2 + 0.7)], color: "#AFA9EC" }) },
-    plant: { label: "Plant", icon: "mdi:sprout", fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    fountain: { label: "Plant water feature", icon: "mdi:fountain", device: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], name: "Plant water feature" }) },
+    plant: { label: "Plant", icon: "mdi:sprout", fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
   const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
-  const FURN_KEYS = ["couch", "table", "bed", "car", "box", "rug", "plant", "tv"];
+  const FURN_KEYS = ["couch", "table", "bed", "fridge", "car", "box", "rug", "plant", "tv"];
+  const SWITCH_KEYS = ["fountain", "projector"];
+  const LIGHT_SHOW = LIGHT_KEYS.filter((k) => k !== "projector");
+  const SITS = ["table_lamp", "tetris", "tree", "plant", "fountain"];
 
   const getPath = (o, p) => p.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
   const setPath = (o, p, v) => {
@@ -143,6 +148,7 @@
         .ed.narrow{grid-template-columns:minmax(0,1fr)}
         .card{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px;margin-bottom:16px}
         .card h3{margin:0 0 10px;font-size:15px;font-weight:500}
+        .addbtn{width:100%;font-size:15px;padding:10px 14px}
         .pal{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
         .pal button{font-size:13px;padding:5px 10px;display:flex;align-items:center;gap:4px}
         .pal ha-icon{--mdc-icon-size:18px}
@@ -259,10 +265,7 @@
           ${this._edit.isNew ? "" : `<button data-a="add" data-id="${this._edit.id}">Add to dashboard</button>`}<button class="pri" data-a="save">Save</button></div>
         <div class="wrap"><div class="ed ${narrow ? "narrow" : ""}">
           <div>
-            <div class="card"><h3>Add to the room</h3>
-              <div class="lbl">Lights</div><div class="pal">${LIGHT_KEYS.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>
-              <div class="lbl">Furniture and things</div><div class="pal">${FURN_KEYS.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>
-            </div>
+            <div class="card"><button class="pri addbtn" data-a="pick-open">＋ Add to the room</button></div>
             <div class="card"><h3>Floor plan (north at the top)</h3><div id="plan"></div>
               <div class="hint">Drag things to move them. Drag the small square on furniture to resize it. Tap something to edit it.</div></div>
             <div class="card" id="props"></div>
@@ -272,7 +275,7 @@
             ${this._roomSettingsHtml()}
             ${this._edit.isNew ? "" : `<div class="card"><button class="danger" data-a="delroom">Delete this room</button></div>`}
           </div>
-        </div></div>${this._dialogHtml()}`;
+        </div></div>${this._dialogHtml()}${this._pickHtml()}`;
       this._datalist();
       this._renderPlan();
       this._renderPreviewOnly();
@@ -396,13 +399,13 @@
       el.innerHTML = `<h3>${esc(cat.label)}</h3>
         <div class="fields">
           <label class="f wide">Name<input data-item="name" value="${esc(it.name || "")}" placeholder="${esc(cat.label)}"></label>
-          ${isLight ? `<label class="f wide">Light or switch<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
+          ${isLight || cat.device ? `<label class="f wide">${cat.device ? "Switch" : "Light or switch"}<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
           ${it.type === "tv" ? `<div class="f wide"><div class="lbl">Show what is playing from these media players (the first one that is playing wins)</div>${(it.media || []).map((e, j) => `<div class="row"><input list="mplayers" data-item="media.${j}" value="${esc(e || "")}" placeholder="media_player.example"><button data-a="delmedia" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addmedia">+ Add a media player</button></div>` : ""}
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${fieldHtml}
         </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div><div class="hint">${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? "Always this colour in the room." : "Automatic: follows the colour the light is set to."}</div>
           <div class="acts"><input type="color" data-item="tint" value="${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : "#ffd9a0"}" title="Pick a colour">${it.tint ? `<button data-a="tintclear">Automatic</button>` : ""}</div>` : ""}
-        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
+        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
     }
     static lightTypes() { return LIGHT_KEYS; }
     // Turn the earlier card's plain boxes into couch and table items, so they edit as one piece.
@@ -478,9 +481,17 @@
               <path d="M${-a * 0.66} ${-b * 0.5} L${-a * 0.56} ${-b * 0.68} H${a * 0.56} L${a * 0.66} ${-b * 0.5} Z" fill="#33465c" stroke="none"/>
               <rect x="${-a * 0.78}" y="${b * 0.9}" width="${a * 0.3}" height="${b * 0.05}" rx="${a * 0.02}" fill="#FFF1B8" stroke="none"/><rect x="${a * 0.48}" y="${b * 0.9}" width="${a * 0.3}" height="${b * 0.05}" rx="${a * 0.02}" fill="#FFF1B8" stroke="none"/></g>`;
           }
-          g += `<g data-i="${i}">${shape}
+          const rotA = Number(it.rot) || 0, rcx = (x0 + x1) / 2, rcy = (y0 + y1) / 2, ra = (rotA * Math.PI) / 180;
+          const corner = (x, y) => [rcx + (x - rcx) * Math.cos(ra) - (y - rcy) * Math.sin(ra), rcy + (x - rcx) * Math.sin(ra) + (y - rcy) * Math.cos(ra)];
+          if (it.type === "fridge") {
+            const fr = it.front || "s", f = 0.06, dx0 = fr === "w" ? x0 : fr === "e" ? x1 - f : x0, dx1 = fr === "e" ? x1 : fr === "w" ? x0 + f : x1, dy0 = fr === "n" ? y0 : fr === "s" ? y1 - f : y0, dy1 = fr === "s" ? y1 : fr === "n" ? y0 + f : y1;
+            shape += `<rect x="${dx0}" y="${dy0}" width="${dx1 - dx0}" height="${dy1 - dy0}" fill="#5F5E5A" fill-opacity=".55" pointer-events="none"/>`;
+          }
+          g += `<g data-i="${i}"><g${rotA ? ` transform="rotate(${rotA} ${rcx} ${rcy})"` : ""}>${shape}</g>
             <text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2}" font-size=".16" text-anchor="middle" dominant-baseline="middle" fill="#2C2C2A" pointer-events="none">${label}</text></g>`;
-          if (sel) g += `<rect data-i="${i}" data-h="se" x="${x1 - 0.09}" y="${y1 - 0.09}" width=".18" height=".18" fill="${selCol}" style="cursor:nwse-resize"/>`;
+          const hc = corner(x1, y1), rc = corner(x1, y0), r45 = corner(x0, y0);
+          if (sel) g += `<rect data-i="${i}" data-h="se" x="${hc[0] - 0.09}" y="${hc[1] - 0.09}" width=".18" height=".18" fill="${selCol}" style="cursor:nwse-resize"/>`;
+          if (sel) g += `<g data-a="rot45" style="cursor:pointer"><title>Rotate 45°</title><circle cx="${r45[0]}" cy="${r45[1]}" r=".14" fill="${selCol}"/><text x="${r45[0]}" y="${r45[1]}" font-size=".15" text-anchor="middle" dominant-baseline="central" fill="#fff" pointer-events="none">45</text></g>`;
           if (sel) g += `<g data-a="rot" style="cursor:pointer"><title>Rotate 90°</title><circle cx="${x1}" cy="${y0}" r=".16" fill="${selCol}"/><text x="${x1}" y="${y0}" font-size=".22" text-anchor="middle" dominant-baseline="central" fill="#fff" pointer-events="none">↻</text></g>`;
         } else if (it.side && it.from != null) {
           const off = 0.12;
@@ -586,7 +597,17 @@
       d.moved = true;
       const o = d.orig, it = rm.items[d.i];
       if (o.x && o.y) {
-        if (d.h === "se") {
+        if (d.h === "se" && Number(o.rot)) {
+          // Resizing a turned item: the opposite corner stays put, the size is measured along the item's own axes.
+          const ra = (Number(o.rot) * Math.PI) / 180, co = Math.cos(ra), si = Math.sin(ra);
+          const x0 = Math.min(...o.x), x1 = Math.max(...o.x), y0 = Math.min(...o.y), y1 = Math.max(...o.y), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+          const rot = (x, y) => [cx + (x - cx) * co - (y - cy) * si, cy + (x - cx) * si + (y - cy) * co];
+          const F = rot(x0, y0), vx = p[0] - F[0], vy = p[1] - F[1];
+          const w2 = Math.max(0.1, snap(vx * co + vy * si)), h2 = Math.max(0.1, snap(-vx * si + vy * co));
+          const nc = [F[0] + (w2 / 2) * co - (h2 / 2) * si, F[1] + (w2 / 2) * si + (h2 / 2) * co];
+          it.x = [r2(nc[0] - w2 / 2), r2(nc[0] + w2 / 2)];
+          it.y = [r2(nc[1] - h2 / 2), r2(nc[1] + h2 / 2)];
+        } else if (d.h === "se") {
           const x0 = Math.min(...o.x), y0 = Math.min(...o.y);
           it.x = [x0, r2(clamp(snap(p[0]), x0 + 0.1, W))];
           it.y = [y0, r2(clamp(snap(p[1]), y0 + 0.1, D))];
@@ -616,6 +637,7 @@
         it.to = [r2(o.to[0] + ddx), r2(o.to[1] + ddy), o.to[2]];
       } else if (o.at) {
         it.at = [r2(clamp(snap(p[0]), 0, W)), r2(clamp(snap(p[1]), 0, D))].concat(o.at.length > 2 ? [o.at[2]] : []);
+        this._sitOnTop(it, d.i);
       }
       this._dirty = true;
       this._renderPlan();
@@ -643,9 +665,13 @@
           this._mode = "list"; this._edit = null; return this._render();
         case "save": return this._save();
         case "delroom": return this._deleteRoom();
+        case "pick-open": this._pick = true; return this._renderPick();
+        case "pick-close": if (e && e.target && e.target.closest && e.target.closest(".dlg") && !e.target.closest("button")) return; this._pick = false; return this._renderPick();
         case "additem": {
           const t = b.dataset.t, cat = CATALOGUE[t];
           const it = { type: t, ...cat.make(Number(rm.size[0]), Number(rm.size[1])) };
+          this._sitOnTop(it, rm.items.length);
+          this._pick = false; this._renderPick();
           rm.items.push(it);
           this._sel = rm.items.length - 1; this._selPt = null; this._dirty = true;
           this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
@@ -654,6 +680,7 @@
         case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); return this._renderProps();
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
+        case "rot45": return this._rotate(this._sel, 45);
         case "litpick": this._litMode = !this._litMode; this._renderPlan(); return this._renderProps();
         case "addmedia": { const it = rm.items[this._sel]; it.media = (it.media || []).concat([""]); this._dirty = true; return this._renderProps(); }
         case "delmedia": { const it = rm.items[this._sel]; it.media.splice(Number(b.dataset.k), 1); if (!it.media.length) delete it.media; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
@@ -810,11 +837,37 @@
     }
 
     // Turn the selected item a quarter turn clockwise (seen from above, north at the top).
-    _rotate(i) {
+    // How high is the top of whatever furniture is under this point? (0 = bare floor)
+    _surfaceZ(x, y, skip) {
+      let z = 0;
+      (this._edit.room.items || []).forEach((o, i) => {
+        if (i === skip || !o.x || !o.y || o.type === "rug" || o.type === "car") return;
+        const x0 = Math.min(...o.x), x1 = Math.max(...o.x), y0 = Math.min(...o.y), y1 = Math.max(...o.y), a = ((Number(o.rot) || 0) * Math.PI) / 180;
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dx = x - cx, dy = y - cy;
+        const lx = cx + dx * Math.cos(-a) - dy * Math.sin(-a), ly = cy + dx * Math.sin(-a) + dy * Math.cos(-a);
+        if (lx < x0 || lx > x1 || ly < y0 || ly > y1) return;
+        const top = o.type === "table" ? Number(o.h || 0.75) : o.type === "fridge" ? Number(o.h || 0.85) : o.type === "bed" ? 0.55 : o.type === "couch" ? Number(o.seat || 0.42) : o.z ? Math.max(...o.z) : 0.9;
+        z = Math.max(z, top);
+      });
+      return r2(z);
+    }
+    // Small things (lamps, plants, the water feature) rest on the furniture they are put on.
+    _sitOnTop(it, skip) {
+      if (!it.at || !SITS.includes(it.type)) return;
+      const z = this._surfaceZ(it.at[0], it.at[1], skip);
+      if (z > 0) it.at = [it.at[0], it.at[1], z];
+      else if (it.type !== "table_lamp" && it.at.length > 2) it.at = [it.at[0], it.at[1]];
+    }
+    _rotate(i, deg) {
       const rm = this._edit.room, it = rm.items[i];
       if (!it) return;
       const W = Number(rm.size[0]), D = Number(rm.size[1]);
       const cw = { n: "e", e: "s", s: "w", w: "n" };
+      if (it.x && it.y && deg === 45) {
+        // A 45 degree step: the item keeps its box and turns on the spot; every second step is a full 90 degree turn.
+        if ((Number(it.rot) || 0) === 45) { delete it.rot; return this._rotate(i, 90); }
+        it.rot = 45; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps(); return;
+      }
       if (it.x && it.y) {
         const x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y);
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = x1 - x0, h = y1 - y0;
@@ -926,6 +979,17 @@
         body += `<div class="acts"><button class="pri" data-a="dlg-add" ${d.config ? "" : "disabled"}>Add</button><button data-a="dlg-close">Cancel</button></div>`;
       }
       return `<div id="dlg"><div class="ov"><div class="dlg"><h2>Add ${esc(room.name)} to a dashboard</h2>${body}</div></div></div>`;
+    }
+    _pickHtml() {
+      if (!this._pick) return `<div id="pick"></div>`;
+      const grp = (title, keys) => `<div class="lbl">${title}</div><div class="pal">${keys.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>`;
+      return `<div id="pick"><div class="ov" data-a="pick-close"><div class="dlg" style="width:min(560px,100%)"><h2>Add to the room</h2>
+        ${grp("Lights", LIGHT_SHOW)}${grp("Switches", SWITCH_KEYS)}${grp("Furniture and things", FURN_KEYS)}
+        <div class="acts"><button data-a="pick-close">Cancel</button></div></div></div></div>`;
+    }
+    _renderPick() {
+      const el = this.shadowRoot.getElementById("pick");
+      if (el) el.outerHTML = this._pickHtml(); else this._render();
     }
     _renderDialog() {
       const el = this.shadowRoot.getElementById("dlg");

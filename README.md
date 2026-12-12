@@ -83,3 +83,10 @@ A TV can show what is playing on it. In the editor, select the TV and add one or
 ## Car
 
 Add a **Car** from the furniture palette. It draws as a proper car in the room picture (wheels, windows, roof, headlights and tail lights) and as a top-down car on the floor plan. Set **Nose points to** to say which way it faces, and pick its colour. Stored as `type: "car"` with `x`, `y`, `front` and `color`.
+
+## Bar fridge, 45° turns, plant water feature (0.1.26)
+
+- **Bar fridge** (Furniture and things): a cabinet with a door on the side you choose. Lamps, plants and the water feature dragged onto it sit on top.
+- **Rotate 45°**: select furniture and use the 45° button (or the small "45" circle on the plan). Every second press completes a 90° turn.
+- **Plant water feature** (Switches): a small bowl with a plant, controlled by any switch entity. It glows blue with running water when on, and tapping it toggles the switch.
+- **Add to the room** is now a button that opens a popup with Lights, Switches and Furniture and things.
