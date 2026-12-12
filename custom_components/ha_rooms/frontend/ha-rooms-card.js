@@ -95,14 +95,41 @@
     return { c: rgb, pal: null, sat: temp || !mx ? 0 : (mx - mn) / mx, effect: false };
   };
 
-  HR.bulb = (x, y, k, id, on) => {
-      const glass = "M-0.1 0.22C-0.1 0.12-0.32 0.05-0.32-0.18A0.32 0.32 0 0 1 0.32-0.18C0.32 0.05 0.1 0.12 0.1 0.22Z";
-      const t = (v) => v.toFixed(2);
-      return `<defs><radialGradient id="${id}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${on ? "#FFFBEA" : "#DAD8D0"}"/><stop offset="1" stop-color="${on ? "#E4DDBF" : "#8D8B84"}"/></radialGradient>
-        <linearGradient id="${id}b" x1="0" x2="1"><stop offset="0" stop-color="#55534E"/><stop offset=".4" stop-color="#CFCDC4"/><stop offset="1" stop-color="#55534E"/></linearGradient></defs>
-        <g transform="translate(${t(x)} ${t(y)}) scale(${t(k)})"><path d="${glass}" fill="url(#${id})" stroke="#5F5E5A" stroke-width="0.035" stroke-linejoin="round"/>
-        <path d="M-0.15-0.22C-0.2-0.05-0.1 0.03-0.05 0.1" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="0.04" stroke-linecap="round"/>
-        <rect x="-0.11" y="0.235" width="0.22" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.1" y="0.315" width="0.2" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.08" y="0.395" width="0.16" height="0.06" rx="0.03" fill="url(#${id}b)"/><path d="M-0.04 0.465h0.08l-0.04 0.05Z" fill="#55534E"/></g>`;
+  // The picture used for a light fitting. Pick one per light in the editor ("Icon design").
+  HR.BULB_DESIGNS = [["bulb", "Classic bulb"], ["globe", "Round globe"], ["candle", "Candle"], ["edison", "Filament (Edison)"], ["spot", "Recessed spot"], ["tube", "Tube"]];
+  HR.bulb = (x, y, k, id, on, design) => {
+      const t = (v) => v.toFixed(2), w = on ? "#FFFBEA" : "#DAD8D0", w2 = on ? "#E4DDBF" : "#8D8B84";
+      const defs = `<defs><radialGradient id="${id}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${w}"/><stop offset="1" stop-color="${w2}"/></radialGradient>
+        <linearGradient id="${id}b" x1="0" x2="1"><stop offset="0" stop-color="#55534E"/><stop offset=".4" stop-color="#CFCDC4"/><stop offset="1" stop-color="#55534E"/></linearGradient></defs>`;
+      const screw = (y0) => `<rect x="-0.11" y="${y0}" width="0.22" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.1" y="${y0 + 0.08}" width="0.2" height="0.065" rx="0.03" fill="url(#${id}b)"/><rect x="-0.08" y="${y0 + 0.16}" width="0.16" height="0.06" rx="0.03" fill="url(#${id}b)"/><path d="M-0.04 ${y0 + 0.23}h0.08l-0.04 0.05Z" fill="#55534E"/>`;
+      const shine = (d) => `<path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="0.04" stroke-linecap="round"/>`;
+      const glass = (d) => `<path d="${d}" fill="url(#${id})" stroke="#5F5E5A" stroke-width="0.035" stroke-linejoin="round"/>`;
+      if (String(design || "").startsWith("mdi:")) {
+        // Any Material Design icon (the same picker Home Assistant uses), drawn as a glowing or dim glyph.
+        const s = k * 1.05, S = 64, f = s / S;
+        return `<g transform="translate(${t(x - s / 2)} ${t(y - s / 2)}) scale(${f.toFixed(5)})"><foreignObject x="0" y="0" width="${S}" height="${S}" style="overflow:visible"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${S}px;height:${S}px;display:flex;align-items:center;justify-content:center;color:${on ? "#FFD27A" : "#CFCDC4"};filter:${on ? "drop-shadow(0 0 6px #FAC775)" : "drop-shadow(0 0 2px #3a3935)"}"><ha-icon icon="${String(design).replace(/"/g, "")}" style="--mdc-icon-size:${S}px;display:block;width:${S}px;height:${S}px"></ha-icon></div></foreignObject></g>`;
+      }
+      let art;
+      switch (design) {
+        case "globe":
+          art = `<circle cx="0" cy="-0.08" r="0.36" fill="url(#${id})" stroke="#5F5E5A" stroke-width="0.035"/>${shine("M-0.22 -0.2C-0.2 -0.3-0.12 -0.36-0.04 -0.38")}<path d="M-0.14 0.25Q0 0.3 0.14 0.25L0.12 0.2H-0.12Z" fill="#CFCDC4" stroke="#5F5E5A" stroke-width="0.03"/>${screw(0.27).replace(/y="0\.27"/, 'y="0.27"')}`;
+          break;
+        case "candle":
+          art = `${glass("M0-0.52C0.2-0.3 0.2-0.08 0.14 0.1C0.12 0.18 0.1 0.22 0.1 0.24H-0.1C-0.1 0.22-0.12 0.18-0.14 0.1C-0.2-0.08-0.2-0.3 0-0.52Z")}${shine("M-0.08-0.3C-0.1-0.18-0.08-0.06-0.05 0.04")}${screw(0.24)}`;
+          break;
+        case "edison":
+          art = `${glass("M-0.1 0.22C-0.1 0.12-0.32 0.05-0.32-0.18A0.32 0.32 0 0 1 0.32-0.18C0.32 0.05 0.1 0.12 0.1 0.22Z")}<path d="M-0.05 0.2V-0.05L-0.12-0.12L-0.04-0.2L0.04-0.12L0.12-0.2L0.05-0.05V0.2" fill="none" stroke="${on ? "#FFB347" : "#8B6B3A"}" stroke-width="0.035" stroke-linejoin="round"/>${screw(0.235)}`;
+          break;
+        case "spot":
+          art = `<ellipse cx="0" cy="0.05" rx="0.42" ry="0.17" fill="#55534E" stroke="#3b3a37" stroke-width="0.03"/><ellipse cx="0" cy="0.05" rx="0.3" ry="0.11" fill="url(#${id})"/><ellipse cx="0" cy="0.03" rx="0.12" ry="0.04" fill="#fff" fill-opacity=".6"/>`;
+          break;
+        case "tube":
+          art = `<rect x="-0.46" y="-0.1" width="0.92" height="0.2" rx="0.1" fill="url(#${id})" stroke="#5F5E5A" stroke-width="0.035"/><rect x="-0.5" y="-0.12" width="0.08" height="0.24" rx="0.03" fill="#55534E"/><rect x="0.42" y="-0.12" width="0.08" height="0.24" rx="0.03" fill="#55534E"/>${shine("M-0.34-0.04H0.3")}`;
+          break;
+        default:
+          art = `${glass("M-0.1 0.22C-0.1 0.12-0.32 0.05-0.32-0.18A0.32 0.32 0 0 1 0.32-0.18C0.32 0.05 0.1 0.12 0.1 0.22Z")}${shine("M-0.15-0.22C-0.2-0.05-0.1 0.03-0.05 0.1")}${screw(0.235)}`;
+      }
+      return `${defs}<g transform="translate(${t(x)} ${t(y)}) scale(${t(k)})">${art}</g>`;
     };
   HR.pickWeather = (h) => {
     const ids = Object.keys((h && h.states) || {}).filter((i) => i.startsWith("weather."));
@@ -972,12 +999,13 @@
           let inner = "";
           (it.points || []).forEach((p, pi) => {
             const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it);
-            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${Number(q[1]) - 2 * z1}" r="${11 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]), 13 * z1, `${clipId}dg${items.indexOf(it)}x${pi}`, on)}`;
+            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${Number(q[1]) - 2 * z1}" r="${11 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]), 13 * z1, `${clipId}dg${items.indexOf(it)}x${pi}`, on, it.icon)}`;
           });
           return wrap(inner);
         }
         case "ceiling": {
           const q = pt(it.at[0], it.at[1], H - 0.05);
+          if (it.icon && it.icon !== "disc") return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]) + 2, 16, `${clipId}cl${items.indexOf(it)}`, on, it.icon)}`);
           return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="10" ry="5" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "pendant": {

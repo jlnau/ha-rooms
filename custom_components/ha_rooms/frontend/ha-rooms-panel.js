@@ -17,8 +17,8 @@
   const CATALOGUE = {
     floor_lamp: { label: "Floor lamp", icon: "mdi:floor-lamp", light: true, fields: [...AT, ["h", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], h: 1.55 }) },
     table_lamp: { label: "Table lamp", icon: "mdi:lamp", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.75] }) },
-    ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
-    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
+    ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: [...AT, ["icon", "Icon design", "icon"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"], ["icon", "Icon design", "icon"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
     panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
     glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
@@ -378,6 +378,10 @@
       const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
       const fieldHtml = (cat.fields || []).map(([path, label, kind]) => {
         const v = getPath(it, path);
+        if (kind === "icon") {
+          const base = it.type === "ceiling" ? "disc" : "bulb", mdi = String(v || "").startsWith("mdi:"), opts = (it.type === "ceiling" ? [["disc", "Flat disc"]] : []).concat(this.HR.BULB_DESIGNS, [["__mdi__", "Any icon (search)…"]]);
+          return `<div class="f wide"><label class="f">${label}<select data-icon-sel>${opts.map(([k, n]) => `<option value="${k}" ${(mdi ? "__mdi__" : v || base) === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>${mdi ? (customElements.get("ha-icon-picker") ? `<ha-icon-picker data-ip="1"></ha-icon-picker>` : `<input type="text" data-item="${path}" value="${esc(v)}" placeholder="mdi:lightbulb">`) : ""}</div>`;
+        }
         if (kind === "corner") return `<label class="f">${label}<select data-item="${path}">${[["nw", "North-west corner"], ["ne", "North-east corner"], ["se", "South-east corner"], ["sw", "South-west corner"]].map(([k, n]) => `<option value="${k}" ${(v || "nw") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "mount") return `<label class="f">How it is fitted<select data-item="${path}">${[["", "Free (as placed)"], ["wall", "Wall mounted"], ["floor", "On the floor"], ["under", "Under furniture (hidden)"]].map(([k, n]) => `<option value="${k}" ${(v || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -408,6 +412,32 @@
         </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div><div class="hint">${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? "Always this colour in the room." : "Automatic: follows the colour the light is set to."}</div>
           <div class="acts"><input type="color" data-item="tint" value="${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : "#ffd9a0"}" title="Pick a colour">${it.tint ? `<button data-a="tintclear">Automatic</button>` : ""}</div>` : ""}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
+      this._wireIconPicker(el, it);
+      if (String(it.icon || "").startsWith("mdi:")) this._loadIconPicker();
+    }
+    // The same live-search icon picker Home Assistant uses; loaded on demand, with a plain text box if it can't be.
+    _wireIconPicker(el, it) {
+      const ip = el.querySelector("ha-icon-picker");
+      if (!ip) return;
+      ip.hass = this._hass; ip.label = "Icon"; ip.value = it.icon || "";
+      ip.addEventListener("value-changed", (e) => {
+        e.stopPropagation();
+        const v = e.detail && e.detail.value;
+        if (!v || v === it.icon) return;
+        it.icon = v; this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+      });
+    }
+    async _loadIconPicker() {
+      if (customElements.get("ha-icon-picker") || this._ipTried) return;
+      this._ipTried = true;
+      try {
+        const h = await window.loadCardHelpers();
+        const c = await h.createCardElement({ type: "button", entity: "light.x" });
+        const k = customElements.get("hui-button-card");
+        if (k && k.getConfigElement) await k.getConfigElement();
+        await Promise.race([customElements.whenDefined("ha-icon-picker"), new Promise((r) => setTimeout(r, 4000))]);
+        if (customElements.get("ha-icon-picker") && this._edit && this._sel != null) this._renderProps();
+      } catch (e) { /* the text box is used instead */ }
     }
     static lightTypes() { return LIGHT_KEYS; }
     // Turn the earlier card's plain boxes into couch and table items, so they edit as one piece.
@@ -514,7 +544,7 @@
             const ps = sel && pi === this._selPt;
             if (isDl) {
               const sc = ps ? selCol : stroke;
-              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>${ps ? `<circle cx="${p[0]}" cy="${p[1]}" r="${rr * 1.5}" fill="none" stroke="${sc}" stroke-width="0.03" stroke-dasharray=".06 .05"/>` : ""}${this.HR.bulb(Number(p[0]), Number(p[1]), rr * 3.2, `dlb${i}x${pi}`, lit)}</g>`;
+              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>${ps ? `<circle cx="${p[0]}" cy="${p[1]}" r="${rr * 1.5}" fill="none" stroke="${sc}" stroke-width="0.03" stroke-dasharray=".06 .05"/>` : ""}${this.HR.bulb(Number(p[0]), Number(p[1]), rr * 3.2, `dlb${i}x${pi}`, lit, it.icon)}</g>`;
               if (ps) g += `<rect data-i="${i}" data-p="${pi}" data-h="dl" x="${p[0] + rr * 0.7 - 0.05}" y="${p[1] + rr * 0.7 - 0.05}" width=".1" height=".1" fill="${selCol}" style="cursor:nwse-resize"><title>Drag to resize</title></rect>`;
               return;
             }
@@ -774,6 +804,14 @@
         const lim = i % 2 === 0 ? Number(rm.size[0]) : Number(rm.size[1]);
         it.lit[i] = r2(clamp(Number(t.value) || 0, 0, lim));
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
+      if (t.dataset.iconSel != null && this._sel != null) {
+        const it = rm.items[this._sel];
+        if (t.value === "__mdi__") { it.icon = "mdi:lightbulb"; this._loadIconPicker(); }
+        else if (t.value === "bulb" || t.value === "disc") delete it.icon;
+        else it.icon = t.value;
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
         return;
       }
       if (t.dataset.item != null && this._sel != null) {

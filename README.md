@@ -94,3 +94,7 @@ Add a **Car** from the furniture palette. It draws as a proper car in the room p
 ## L-shaped couch (0.1.27)
 
 Furniture and things > **L-shaped couch**. Drag the small square to resize it, set the seat depth, and choose which corner the two backs meet in. Rotating turns the corner too.
+
+## Light icon design (0.1.30)
+
+Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, round globe, candle, filament, recessed spot, tube, or **Any icon (search)** which opens Home Assistant's live-search Material Design Icons picker.
