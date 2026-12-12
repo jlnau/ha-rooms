@@ -123,3 +123,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.36
 
 - LED strips (and other free lights drawn as a line) can now be rotated: "Rotate 90°" and "45°" buttons turn them about their middle, and in the plan each end has a handle you can drag to turn the strip to any angle or change its length.
+
+## 0.1.37
+
+- Plan and Preview now resize the same thing. LED strips and wall lights are sized only by their two ends (drag an end in the plan, or the blue handle in the Preview, which moves the same ends); they no longer have a separate "scale" that could disagree with the plan. Any old scale saved on them is ignored.

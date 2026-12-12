@@ -383,7 +383,7 @@
     const tagIx = (it, svg, noScale) => {
       if (!svg) return svg;
       const k = Number(it.scale);
-      if (!noScale && !it.x && it.type !== "downlights" && isFinite(k) && k > 0 && Math.abs(k - 1) > 0.001) {
+      if (!noScale && !it.x && !it.from && !it.side && it.type !== "downlights" && isFinite(k) && k > 0 && Math.abs(k - 1) > 0.001) {
         const a = anchorOf(it);
         if (a) svg = `<g transform="translate(${a[0].toFixed(1)} ${a[1].toFixed(1)}) scale(${k.toFixed(3)}) translate(${(-a[0]).toFixed(1)} ${(-a[1]).toFixed(1)})">${svg}</g>`;
       }
