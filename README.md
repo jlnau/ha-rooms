@@ -111,3 +111,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 - Hover over anything in the plan or the Preview and a label shows what it is (type, name, entity).
 - Resize anything: boxes keep their corner handle (now in the Preview too); every other item has a size handle (blue) and lights with an icon have an icon-size handle (orange), in both the plan and the Preview. Also "Size" and "Icon size" fields in the properties.
 - Fix: the window's daylight wash on the floor no longer disappears when a light with its own lit area is turned on.
+
+## 0.1.34
+
+- A fully open blind now still hangs down about 5% of the opening, like a real roller blind.

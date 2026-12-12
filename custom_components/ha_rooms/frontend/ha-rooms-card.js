@@ -339,7 +339,7 @@
         let pos = 100;
         if (bs && bs.attributes && bs.attributes.current_position != null) pos = Number(bs.attributes.current_position);
         else if (bs) pos = bs.state === "closed" ? 0 : 100;
-        const top = Math.min(H - 0.02, head + 0.08), drop = (top - sill) * (1 - pos / 100), bot = top - drop;
+        const top = Math.min(H - 0.02, head + 0.08), drop = (top - sill) * Math.max(0.05, 1 - pos / 100), bot = top - drop; // a fully open blind still hangs about 5% of the way down, like the real thing
         const off = 0.04 + 0.04 * bl._l, sheer = bl.type === "sheer";
         const col = bl.color || (sheer ? "#F1EFE8" : "#5F5E5A");
         let gfx = "";
