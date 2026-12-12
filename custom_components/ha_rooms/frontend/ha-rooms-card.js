@@ -416,7 +416,7 @@
       for (const pa of a.fps || [a.fp]) for (const pb of b.fps || [b.fp]) rs.push(compare1({ fp: pa }, { fp: pb }));
       return rs.every((r) => r === rs[0]) ? rs[0] : 0;
     };
-    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it), fps: footprints(it) })).concat(leaves);
+    const list = items.filter((it) => it.type !== "rug" && !underItems.includes(it)).map((it) => ({ d: order(it), svg: drawItem(it), fp: footprint(it), fps: footprints(it), it })).concat(leaves);
     const last = list.filter((x) => !x.fp).sort((a, b) => a.d - b.d);
     const nodes = list.filter((x) => x.fp);
     const behind = nodes.map(() => new Set());
@@ -425,7 +425,7 @@
       if (c < 0) behind[j].add(i); else if (c > 0) behind[i].add(j);
     }
     underItems.forEach((it) => { o += drawItem(it); });
-    const done = new Array(nodes.length).fill(false);
+    const done = new Array(nodes.length).fill(false), seq = [];
     for (let k = 0; k < nodes.length; k++) {
       let pick = -1;
       for (let i = 0; i < nodes.length; i++) {
@@ -434,6 +434,7 @@
       }
       if (pick < 0) for (let i = 0; i < nodes.length; i++) if (!done[i] && (pick < 0 || nodes[i].d < nodes[pick].d)) pick = i;
       done[pick] = true;
+      seq.push(nodes[pick]);
       o += nodes[pick].svg;
     }
     last.forEach((x) => { o += x.svg; });
@@ -773,7 +774,15 @@
 
     // A light that is off sits under the darkness, so its artwork is drawn again above it, where it can be seen and tapped.
     function offMarkers() {
-      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !allEnts(it).some((e) => isOn(e)) && it.mount !== "under").map(drawItem).join("");
+      // Anything nearer the viewer than the light (a couch in front of a floor lamp) is cut out of the redraw, so it still hides the light.
+      let n = 0;
+      return items.filter((it) => HR.LIGHT_TYPES.includes(it.type) && it.entity && !allEnts(it).some((e) => isOn(e)) && it.mount !== "under").map((it) => {
+        const art = drawItem(it), k = seq.findIndex((x) => x.it === it);
+        const occ = k < 0 ? "" : seq.slice(k + 1).filter((x) => x.fp && !(x.it && HR.LIGHT_TYPES.includes(x.it.type))).map((x) => x.svg).join("");
+        if (!occ) return art;
+        const id = `${gid}o${n++}`;
+        return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${VW}" height="${VH}"><rect x="0" y="0" width="${VW}" height="${VH}" fill="#fff"/><g filter="url(#${gid}bk)">${occ}</g></mask><g mask="url(#${id})">${art}</g>`;
+      }).join("");
     }
 
     function drawItem(it) { const prev = RT; RT = rotOf(it); try { return drawItemRaw(it); } finally { RT = prev; } }
