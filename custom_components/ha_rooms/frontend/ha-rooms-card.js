@@ -492,7 +492,9 @@
     // Coloured lights tint the room harder than plain warm white ones do.
     let gm = 1;
     const tintOf = (e) => { const l = lc(e); return l.effect ? 3.2 : 1 + 2.6 * l.sat; };
+    let spillOff = false; // a light with its own lit area keeps only its small glow; the wide spill is replaced by that area
     const blob = (cx, cy, rx, ry, k, col, glow) => {
+      if (spillOff && rx > 0.7 * s) return;
       holes += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gid}h)" opacity="${k.toFixed(2)}"/>`;
       glows += `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(rx)}" ry="${f1(ry)}" fill="url(#${gradOf(col)})" opacity="${Math.min(1, k * glow * gm).toFixed(2)}"/>`;
     };
@@ -512,7 +514,7 @@
       glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("fill") : ""}</polygon>`;
     };
     const roomMid = P(W / 2, D / 2, H * 0.45), roomW = (U + V) * 0.866 * s, roomH = H * s + (U + V) * 0.5 * s;
-    // A ceiling light or downlight can be given a "lit" rectangle [x0, y0, x1, y1]: it then brightens just that part of the room.
+    // Any light that shines into the room can be given a "lit" rectangle [x0, y0, x1, y1]: it then brightens just that part of the room.
     const litRect = (it) => {
       const L = it.lit;
       if (!Array.isArray(L) || L.length < 4 || L.some((v) => typeof v !== "number")) return null;
@@ -558,6 +560,9 @@
       const col = manual || colOf(it.entity), k = bright(it.entity) * (it._n > 1 ? 0.75 : 1);
       gm = manual ? 2 : tintOf(it.entity);
       curPal = manual ? null : lc(it.entity).pal;
+      const lr0 = ["pendant", "floor_lamp", "table_lamp", "spot", "tetris", "tree", "projector", "glow", "panel", "strip"].includes(it.type) ? litRect(it) : null;
+      spillOff = !!lr0;
+      if (lr0) region(lr0, k * 0.85, col, 0.13);
       switch (it.type) {
         case "ceiling": {
           const lr = litRect(it);

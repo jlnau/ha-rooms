@@ -394,11 +394,11 @@
           <button data-a="delpt" data-k="${i}" title="Remove">✕</button></div>`).join("")}<button data-a="addpt">+ Add another</button>` : "";
       const st = it.entity && this._st(it.entity);
       let litHtml = "";
-      if (it.type === "ceiling" || it.type === "downlights") {
+      if (["ceiling", "downlights", "pendant", "floor_lamp", "table_lamp", "spot", "tetris", "tree", "projector", "glow", "panel", "strip"].includes(it.type)) {
         const L = Array.isArray(it.lit) && it.lit.length === 4 ? it.lit : null;
         const mode = !!this._litMode;
         litHtml = `<div class="lbl">Area this light brightens</div>
-          <div class="hint">${mode ? "Drag a box on the floor plan above." : L ? "Only this part of the room is lit by this light." : "The whole room."}</div>
+          <div class="hint">${mode ? "Drag a box on the floor plan above." : L ? "Only this part of the room is lit by this light." : it.type === "ceiling" || it.type === "downlights" ? "The whole room." : "Its normal glow around the fitting."}</div>
           ${L ? `<div class="fields">${["From west wall", "From north wall", "To west wall", "To north wall"].map((n, i) => `<label class="f">${n} (m)<input type="number" step="0.05" data-lit="${i}" value="${L[i]}"></label>`).join("")}</div>` : ""}
           <div class="acts"><button data-a="litpick" class="${mode ? "pri" : ""}">${mode ? "Cancel selecting" : L ? "Select a different area" : "Select area on plan"}</button>${L ? `<button data-a="litclear">Whole room</button>` : ""}</div>`;
       }
@@ -409,8 +409,7 @@
           ${it.type === "tv" ? `<div class="f wide"><div class="lbl">Show what is playing from these media players (the first one that is playing wins)</div>${(it.media || []).map((e, j) => `<div class="row"><input list="mplayers" data-item="media.${j}" value="${esc(e || "")}" placeholder="media_player.example"><button data-a="delmedia" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addmedia">+ Add a media player</button></div>` : ""}
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${fieldHtml}
-        </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div><div class="hint">${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? "Always this colour in the room." : "Automatic: follows the colour the light is set to."}</div>
-          <div class="acts"><input type="color" data-item="tint" value="${/^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : "#ffd9a0"}" title="Pick a colour">${it.tint ? `<button data-a="tintclear">Automatic</button>` : ""}</div>` : ""}
+        </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
       this._wireIconPicker(el, it);
       if (String(it.icon || "").startsWith("mdi:")) this._loadIconPicker();
@@ -804,6 +803,12 @@
         const lim = i % 2 === 0 ? Number(rm.size[0]) : Number(rm.size[1]);
         it.lit[i] = r2(clamp(Number(t.value) || 0, 0, lim));
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
+      if (t.dataset.colmode != null && this._sel != null) {
+        const it = rm.items[this._sel];
+        if (t.value === "manual") it.tint = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : "#ffd9a0"; else delete it.tint;
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
         return;
       }
       if (t.dataset.iconSel != null && this._sel != null) {
