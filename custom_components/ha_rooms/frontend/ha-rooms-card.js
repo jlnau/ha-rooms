@@ -369,6 +369,12 @@
     if (room.outdoor) for (let gx = 0.5; gx < W; gx += 0.5) o += `<polyline points="${ps([[gx, 0], [gx, D]])}" fill="none" stroke="#888780" stroke-width=".4"/>`;
     // In the editor every item is wrapped with its index, so it can be picked up and moved in the preview.
     const iconAnchors = {};
+    // A monitor's real size: the diagonal in inches and the shape give its width and height in metres.
+    const monDims = (it) => {
+      const [aw, ah] = ({ "16:9": [16, 9], "21:9": [21, 9], "32:9": [32, 9], "16:10": [16, 10], "4:3": [4, 3] }[it.aspect] || [16, 9]);
+      const k = ((Number(it.size) > 0 ? Number(it.size) : 27) * 0.0254) / Math.hypot(aw, ah);
+      return it.orient === "portrait" ? { w: ah * k, h: aw * k } : { w: aw * k, h: ah * k };
+    };
     const topZ = (it) => ((it.type === "table" || it.type === "ldesk") ? Number(it.h || 0.75) : it.type === "fridge" ? Number(it.h || 0.85) : it.type === "bed" ? 0.55 : it.type === "couch" || it.type === "lcouch" ? Number(it.seat || 0.42) : it.type === "car" ? 0.6 : it.type === "rug" ? 0 : it.z ? Math.max(...it.z) : 0.5);
     // Where an item sits on the screen: things are scaled about this point, and the editor puts its resize handle here.
     const anchorOf = (it) => {
@@ -383,7 +389,7 @@
     const tagIx = (it, svg, noScale) => {
       if (!svg) return svg;
       const k = Number(it.scale);
-      if (!noScale && !it.x && !it.from && !it.side && it.type !== "downlights" && isFinite(k) && k > 0 && Math.abs(k - 1) > 0.001) {
+      if (!noScale && !it.x && !it.from && !it.side && it.type !== "downlights" && it.type !== "monitor" && isFinite(k) && k > 0 && Math.abs(k - 1) > 0.001) {
         const a = anchorOf(it);
         if (a) svg = `<g transform="translate(${a[0].toFixed(1)} ${a[1].toFixed(1)}) scale(${k.toFixed(3)}) translate(${(-a[0]).toFixed(1)} ${(-a[1]).toFixed(1)})">${svg}</g>`;
       }
@@ -436,7 +442,7 @@
       if (it.x && it.y) return baseOf(it).map((p) => T(p[0], p[1]));
       if (it.side && it.from != null) { const a = wallPt(it.side, it.from, 0, 0.02), b = wallPt(it.side, it.to, 0, 0.02); return [T(a[0], a[1]), T(b[0], b[1])]; }
       if (it.from && it.to) return [T(it.from[0], it.from[1]), T(it.to[0], it.to[1])];
-      if (it.at) { const r = it.type === "plant" || it.type === "fountain" ? 0.2 : 0.15, [x, y] = it.at; return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map((p) => T(p[0], p[1])); }
+      if (it.at) { const r = it.type === "monitor" ? Math.max(0.15, monDims(it).w / 2) : it.type === "plant" || it.type === "fountain" ? 0.2 : 0.15, [x, y] = it.at; return [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map((p) => T(p[0], p[1])); }
       return null;
     };
     // A couch shaped like an L is two rectangles for ordering purposes.
@@ -913,6 +919,29 @@
             { s: () => box(X(bt, d), Y(Hd - at, Hd), [zs, 0.62], col), c: pt2([(bt + d) / 2, Hd - at / 2]) },
           ].map((p) => { const r = rp(p.c[0], p.c[1]); return { s: p.s, d: depth(r[0], r[1]) }; }).sort((a, b) => a.d - b.d);
           return prism(L(d), 0, zs, col) + pieces.map((p) => p.s()).join("");
+        }
+        case "monitor": {
+          // A flat screen on a stand. `yaw` turns it about the stand, `tilt` leans the top back (or forward), `orient` is landscape or portrait.
+          const col = it.color || "#23272e", { w, h } = monDims(it), hw = w / 2;
+          const a = ((Number(it.yaw) || 0) * Math.PI) / 180, t = ((Number(it.tilt) || 0) * Math.PI) / 180;
+          const fx = -Math.sin(a), fy = Math.cos(a), rx = Math.cos(a), ry = Math.sin(a);
+          const x = Number(it.at[0]), y = Number(it.at[1]), z = Number(it.at[2] || 0), zb = it.orient === "portrait" ? 0.13 : 0.07;
+          const vx = -Math.sin(t) * fx, vy = -Math.sin(t) * fy, vz = Math.cos(t), nx = Math.cos(t) * fx, ny = Math.cos(t) * fy, nz = Math.sin(t);
+          const C = (u, v, n) => [x + rx * u + vx * v + nx * n, y + ry * u + vy * v + ny * n, z + zb + vz * v + nz * n];
+          const th = 0.025, bz = Math.min(0.014, w * 0.03);
+          const front = [C(-hw, 0, 0), C(hw, 0, 0), C(hw, h, 0), C(-hw, h, 0)], back = [C(-hw, 0, -th), C(hw, 0, -th), C(hw, h, -th), C(-hw, h, -th)];
+          const scr = [C(-hw + bz, bz, 0.002), C(hw - bz, bz, 0.002), C(hw - bz, h - bz, 0.002), C(-hw + bz, h - bz, 0.002)];
+          // Is the front of the screen turned towards the viewer? (the direction that keeps a point on the same spot of the screen as it rises)
+          const A0 = P(0, 0, 0), A1 = P(1, 0, 0), A2 = P(0, 1, 0), A3 = P(0, 0, 1);
+          const m11 = A1[0] - A0[0], m12 = A2[0] - A0[0], m21 = A1[1] - A0[1], m22 = A2[1] - A0[1], b1 = -(A3[0] - A0[0]), b2 = -(A3[1] - A0[1]), det = m11 * m22 - m12 * m21 || 1e-9;
+          const seen = nx * ((b1 * m22 - m12 * b2) / det) + ny * ((m11 * b2 - m21 * b1) / det) + nz > 0;
+          const R = (u0, u1, n0, n1) => [[u0, n0], [u1, n0], [u1, n1], [u0, n1]].map(([u, n]) => [x + rx * u + fx * n, y + ry * u + fy * n]);
+          const bw = Math.min(0.34, Math.max(0.2, w * 0.32));
+          const stand = prism(R(-bw / 2, bw / 2, -0.1, 0.09), z, z + 0.012, shade(col, 1.25)) + prism(R(-0.03, 0.03, -0.075, -0.03), z, z + zb + h * 0.3, shade(col, 1.45));
+          const sides = [0, 1, 2, 3].map((i) => poly([front[i], front[(i + 1) % 4], back[(i + 1) % 4], back[i]], shade(col, 0.8), `stroke="${shade(col, 0.6)}" stroke-width=".3"`)).join("");
+          const bezel = poly(front, col, `stroke="${shade(col, 0.6)}" stroke-width=".4"`) + poly(scr, "#16202e", "") + poly([scr[0], scr[1], C(hw - bz, h * 0.45, 0.002), C(-hw + bz, h * 0.62, 0.002)], "#7FA6D8", 'fill-opacity=".10"');
+          const rear = poly(back, shade(col, 0.9), `stroke="${shade(col, 0.6)}" stroke-width=".4"`);
+          return seen ? stand + rear + sides + bezel : bezel + sides + rear + stand;
         }
         case "ldesk": {
           // L-shaped desk: one L-shaped top on legs, `arm` deep, turning in the chosen corner.

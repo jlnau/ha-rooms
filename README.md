@@ -135,3 +135,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.39
 
 - In the Preview, lights fixed to a wall (wall lights, panels, LED strips on a wall) now slide along their wall and up and down it as you drag, so you can set their height by eye. Hold Shift while dragging anything in the Preview to move it straight up or down (lamps, spots, pendants, downlights, strips, wall items).
+
+## 0.1.40
+
+- New furniture: **Monitor**. Pick the screen size from a drop-down (15" to 75", including 24, 27, 28, 32, 43) and it is drawn to true scale; choose the shape (16:9, 16:10, 21:9, 32:9, 4:3) and landscape or portrait. It turns in 45 degree steps (Rotate 90 / 45 buttons or the "Turned" field), tilts back or forward vertically (the "Tilt" field), sits on desks and tables, and its size can also be changed by dragging the handle in the plan or the Preview (snaps to the standard sizes).

@@ -31,6 +31,7 @@
     table: { label: "Table", icon: "mdi:table-furniture", xy: true, fields: [...XY, ["h", "Height"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.9), r2(W / 2 + 0.9)], y: [r2(D / 2 - 0.5), r2(D / 2 + 0.5)], h: 0.75, color: "#BA7517" }) },
     lcouch: { label: "L-shaped couch", icon: "mdi:sofa-outline", xy: true, fields: [...XY, ["arm", "Seat depth"], ["corner", "Backs meet in the", "corner"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1.3), r2(W / 2 + 1.3)], y: [r2(D / 2 - 1.1), r2(D / 2 + 1.1)], arm: 0.9, corner: "nw", color: "#888780" }) },
     ldesk: { label: "L-shaped desk", icon: "mdi:desk", xy: true, fields: [...XY, ["arm", "Desk depth"], ["corner", "Desk turns in the", "corner"], ["h", "Height"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1.2), r2(W / 2 + 1.2)], y: [r2(D / 2 - 1), r2(D / 2 + 1)], arm: 0.7, corner: "nw", h: 0.75, color: "#BA7517" }) },
+    monitor: { label: "Monitor", icon: "mdi:monitor", fields: [...AT, ["at.2", "Sits at height"], ["size", "Screen size", "inches"], ["aspect", "Shape", "aspect"], ["orient", "Orientation", "orient"], ["yaw", "Turned (degrees, 45 = quarter-turn step)", "plain"], ["tilt", "Tilt back (+) or forward (-) (degrees)", "plain"], ["color", "Colour", "color"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], size: 27, aspect: "16:9", yaw: 0, tilt: 0, color: "#23272e" }) },
     bed: { label: "Bed", icon: "mdi:bed", xy: true, fields: [...XY, ["head", "Head against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.8), r2(W / 2 + 0.8)], y: [0.05, 2.1], head: "n", color: "#888780" }) },
     box: { label: "Cupboard or bench", icon: "mdi:cupboard", xy: true, fields: [...XY, ["z.0", "Bottom height"], ["z.1", "Top height"], ["color", "Colour", "color"]], make: (W) => ({ x: [r2(W / 2 - 0.6), r2(W / 2 + 0.6)], y: [0, 0.6], z: [0, 0.9], color: "#D3D1C7" }) },
     car: { label: "Car", icon: "mdi:car", xy: true, fields: [...XY, ["front", "Nose points to", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.95), r2(W / 2 + 0.95)], y: [r2(D / 2 - 2.3), r2(D / 2 + 2.3)], front: "s", color: "#378ADD" }) },
@@ -41,10 +42,14 @@
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
   const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
-  const FURN_KEYS = ["couch", "lcouch", "table", "ldesk", "bed", "fridge", "car", "box", "rug", "plant", "tv"];
+  const FURN_KEYS = ["couch", "lcouch", "table", "ldesk", "monitor", "bed", "fridge", "car", "box", "rug", "plant", "tv"];
   const SWITCH_KEYS = ["fountain", "projector"];
   const LIGHT_SHOW = LIGHT_KEYS.filter((k) => k !== "projector");
-  const SITS = ["table_lamp", "tetris", "tree", "plant", "fountain"];
+  const MON_SIZES = [15, 17, 19, 21.5, 22, 24, 27, 28, 32, 34, 38, 40, 43, 49, 50, 55, 65, 75];
+  const monSnap = (v) => MON_SIZES.reduce((b, n) => (Math.abs(n - v) < Math.abs(b - v) ? n : b), MON_SIZES[0]);
+  // Metres of screen width per inch of diagonal, for the monitor's shape and orientation.
+  const monWPerInch = (it) => { const [aw, ah] = ({ "16:9": [16, 9], "21:9": [21, 9], "32:9": [32, 9], "16:10": [16, 10], "4:3": [4, 3] }[it.aspect] || [16, 9]); return ((it.orient === "portrait" ? ah : aw) / Math.hypot(aw, ah)) * 0.0254; };
+  const SITS = ["monitor", "table_lamp", "tetris", "tree", "plant", "fountain"];
 
   const getPath = (o, p) => p.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
   const setPath = (o, p, v) => {
@@ -330,7 +335,7 @@
       if (!inPane) return this._tipHide();
       let idx = t.dataset.ix != null ? t.dataset.ix : t.dataset.i != null ? t.dataset.i : this._sel, text = "";
       const it = this._edit.room.items[Number(idx)];
-      if (t.dataset.ph) text = { se: "Drag to resize", len: "Drag to resize", scale: "Drag to resize", size: "Drag to resize", icon: "Drag to resize the icon" }[t.dataset.ph] || "";
+      if (t.dataset.ph) text = { se: "Drag to resize", len: "Drag to resize", msize: "Drag to change the screen size", scale: "Drag to resize", size: "Drag to resize", icon: "Drag to resize the icon" }[t.dataset.ph] || "";
       if (t.dataset.h) text = t.dataset.h === "iconscale" ? "Drag to resize the icon" : "Drag to resize";
       if (!text && it) { const cat = CATALOGUE[it.type] || { label: it.type }; text = `${cat.label}${it.name && it.name !== cat.label ? `: ${this.HR.esc(it.name)}` : ""}${it.entity ? `<small>${this.HR.esc(it.entity)}</small>` : ""}`; }
       if (!text) return this._tipHide();
@@ -357,6 +362,7 @@
       if (a) {
         if (it.x && it.y) h += dot("se", a[0], a[1], a[0], a[1], "#03a9f4");
         else if (it.type === "downlights") h += dot("size", a[0] + 36 * (Number(it.size) || 1), a[1], a[0], a[1], "#03a9f4");
+        else if (it.type === "monitor") h += dot("msize", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
         else if (it.from || it.side) h += dot("len", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
         else h += dot("scale", a[0] + 36 * (Number(it.scale) > 0 ? Number(it.scale) : 1), a[1], a[0], a[1], "#03a9f4");
       }
@@ -401,11 +407,12 @@
         window.addEventListener("pointermove", mvl); window.addEventListener("pointerup", upl); window.addEventListener("pointercancel", upl);
         return;
       }
-      const s0 = kind === "size" ? Number(it.size) || 1 : kind === "icon" ? (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) : (Number(it.scale) > 0 ? Number(it.scale) : 1);
+      const s0 = kind === "msize" ? Number(it.size) || 27 : kind === "size" ? Number(it.size) || 1 : kind === "icon" ? (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) : (Number(it.scale) > 0 ? Number(it.scale) : 1);
       const mv = (ev) => {
         const q = this._prevPt(ev); if (!q) return;
         const f = Math.hypot(q[0] - ax, q[1] - ay) / d0;
-        if (kind === "size") it.size = Math.round(clamp(s0 * f, 0.4, 5) * 10) / 10;
+        if (kind === "msize") it.size = monSnap(s0 * f);
+        else if (kind === "size") it.size = Math.round(clamp(s0 * f, 0.4, 5) * 10) / 10;
         else if (kind === "icon") it.iconSize = Math.round(clamp(s0 * f, 0.3, 6) * 20) / 20;
         else it.scale = Math.round(clamp(s0 * f, 0.3, 6) * 20) / 20;
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
@@ -476,7 +483,7 @@
       const cat = CATALOGUE[it.type] || { label: it.type, fields: [] };
       const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
       const hasIconMarker = isLight && it.icon && it.icon !== "none" && it.type !== "downlights" && it.type !== "ceiling";
-      const fieldList = (cat.fields || []).concat(isLight && !(cat.fields || []).some((f) => f[0] === "icon") ? [["icon", "Icon on the light (more visible)", "icon"]] : [], !it.x && !it.from && !it.side && it.type !== "downlights" ? [["scale", "Size (1 = normal)", "plain"]] : [], hasIconMarker ? [["iconSize", "Icon size (1 = normal)", "plain"]] : []);
+      const fieldList = (cat.fields || []).concat(isLight && !(cat.fields || []).some((f) => f[0] === "icon") ? [["icon", "Icon on the light (more visible)", "icon"]] : [], !it.x && !it.from && !it.side && it.type !== "downlights" && it.type !== "monitor" ? [["scale", "Size (1 = normal)", "plain"]] : [], hasIconMarker ? [["iconSize", "Icon size (1 = normal)", "plain"]] : []);
       const fieldHtml = fieldList.map(([path, label, kind]) => {
         const v = getPath(it, path);
         if (kind === "icon") {
@@ -485,6 +492,9 @@
         }
         if (kind === "corner") return `<label class="f">${label}<select data-item="${path}">${[["nw", "North-west corner"], ["ne", "North-east corner"], ["se", "South-east corner"], ["sw", "South-west corner"]].map(([k, n]) => `<option value="${k}" ${(v || "nw") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+        if (kind === "inches") return `<label class="f">${label}<select data-item="${path}">${MON_SIZES.map((n) => `<option value="${n}" ${Number(v || 27) === n ? "selected" : ""}>${n}"</option>`).join("")}</select></label>`;
+        if (kind === "aspect") return `<label class="f">${label}<select data-item="${path}">${[["16:9", "16:9 (standard)"], ["16:10", "16:10"], ["21:9", "21:9 ultrawide"], ["32:9", "32:9 super ultrawide"], ["4:3", "4:3"]].map(([k, n]) => `<option value="${k}" ${(v || "16:9") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+        if (kind === "orient") return `<label class="f">${label}<select data-item="${path}">${[["landscape", "Landscape"], ["portrait", "Portrait"]].map(([k, n]) => `<option value="${k}" ${(v || "landscape") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "mount") return `<label class="f">How it is fitted<select data-item="${path}">${[["", "Free (as placed)"], ["wall", "Wall mounted"], ["floor", "On the floor"], ["under", "Under furniture (hidden)"]].map(([k, n]) => `<option value="${k}" ${(v || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "color") return `<label class="f">${label}<input type="color" data-item="${path}" value="${v || "#888780"}"></label>`;
         if (kind === "plain") return `<label class="f">${label}<input type="number" step="0.1" data-item="${path}" value="${v == null ? "" : v}"></label>`;
@@ -511,7 +521,7 @@
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${fieldHtml}
         </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
-        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side || (Array.isArray(it.from) && it.to) ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x || (Array.isArray(it.from) && it.to) ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
+        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
       this._wireIconPicker(el, it);
       if (String(it.icon || "").startsWith("mdi:")) this._loadIconPicker();
     }
@@ -659,6 +669,9 @@
           if (sel) g += `<text x="${(it.from[0] + it.to[0]) / 2}" y="${(it.from[1] + it.to[1]) / 2 + 0.2}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>`;
           // Drag either end to turn the strip to any angle or change its length.
           if (sel && Array.isArray(it.from)) g += [["sfrom", it.from], ["sto", it.to]].map(([h, q]) => `<circle data-i="${i}" data-h="${h}" cx="${q[0]}" cy="${q[1]}" r=".1" fill="#fff" stroke="${selCol}" stroke-width=".04" style="cursor:crosshair"><title>Drag to turn or lengthen</title></circle>`).join("");
+        } else if (it.at && it.type === "monitor") {
+          const mw = monWPerInch(it) * (Number(it.size) || 27), ya = Number(it.yaw) || 0;
+          g += `<g data-i="${i}" transform="translate(${it.at[0]} ${it.at[1]}) rotate(${ya})"><title>${label}</title><rect x="${-Math.max(mw, 0.3) / 2}" y="-.2" width="${Math.max(mw, 0.3)}" height=".4" fill="transparent"/><rect x="${-mw / 2}" y="-.03" width="${mw}" height=".06" rx=".02" fill="#23272e" stroke="${stroke}" stroke-width="${sw}"/><path d="M-.06 .1 L0 .2 L.06 .1 Z" fill="${sel ? selCol : "#888780"}"/></g>`;
         } else if (it.at) {
           const isPlant = it.type === "plant";
           g += `<g data-i="${i}"><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".25" fill="transparent"/><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".16" fill="${isPlant ? "#97C459" : lightFill}" stroke="${stroke}" stroke-width="${sw}"/><title>${label}</title>
@@ -669,7 +682,8 @@
           const cc = this._planCentre(it);
           if (cc) {
             const k = Number(it.scale) > 0 ? Number(it.scale) : 1, hasIcon = it.icon && it.icon !== "none" && it.type !== "ceiling";
-            if (!it.from && !it.side) g += `<rect data-i="${i}" data-h="scale" x="${cc[0] + 0.3 * k - 0.06}" y="${cc[1] - 0.06}" width=".12" height=".12" fill="${selCol}" style="cursor:ew-resize"><title>Drag to resize</title></rect>`;
+            if (it.type === "monitor") { const mw = monWPerInch(it) * (Number(it.size) || 27), ya = ((Number(it.yaw) || 0) * Math.PI) / 180; g += `<rect data-i="${i}" data-h="msize" x="${cc[0] + Math.cos(ya) * mw / 2 - 0.06}" y="${cc[1] + Math.sin(ya) * mw / 2 - 0.06}" width=".12" height=".12" fill="${selCol}" style="cursor:ew-resize"><title>Drag to change the screen size</title></rect>`; }
+            else if (!it.from && !it.side) g += `<rect data-i="${i}" data-h="scale" x="${cc[0] + 0.3 * k - 0.06}" y="${cc[1] - 0.06}" width=".12" height=".12" fill="${selCol}" style="cursor:ew-resize"><title>Drag to resize</title></rect>`;
             if (hasIcon) g += `<circle data-i="${i}" data-h="iconscale" cx="${cc[0]}" cy="${cc[1] - 0.3 * (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1)}" r=".07" fill="#EF9F27" stroke="#fff" stroke-width=".02" style="cursor:ns-resize"><title>Drag to resize the icon</title></circle>`;
           }
         }
@@ -863,6 +877,13 @@
       if ((d.h === "wfrom" || d.h === "wto") && o.side) {
         const len = o.side === "n" || o.side === "s" ? W : D, t = o.side === "n" || o.side === "s" ? p[0] : p[1];
         it[d.h === "wfrom" ? "from" : "to"] = r2(clamp(snap(t), 0, len));
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
+      if (d.h === "msize") {
+        const cc = this._planCentre(o);
+        if (!cc) return;
+        it.size = monSnap((2 * Math.hypot(p[0] - cc[0], p[1] - cc[1])) / monWPerInch(o));
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
         return;
       }
@@ -1071,6 +1092,7 @@
         const it = rm.items[this._sel];
         let v = t.type === "number" ? (t.value === "" ? null : Number(t.value)) : t.value;
         if (t.dataset.item === "entity" || t.dataset.item === "name") v = v.trim() || null;
+        if (t.dataset.item === "size" && v != null) v = Number(v);
         if (v == null) { const ks = t.dataset.item.split("."); if (ks.length === 1) delete it[ks[0]]; } else setPath(it, t.dataset.item, v);
         this._dirty = true;
         this._renderPlan(); this._renderPreviewOnly();
@@ -1163,6 +1185,7 @@
       if (!it) return;
       const W = Number(rm.size[0]), D = Number(rm.size[1]);
       const cw = { n: "e", e: "s", s: "w", w: "n" };
+      if (it.type === "monitor") { it.yaw = ((((Number(it.yaw) || 0) + (deg || 90)) % 360) + 360) % 360; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps(); return; }
       if (it.x && it.y && deg === 45) {
         // A 45 degree step: the item keeps its box and turns on the spot; every second step is a full 90 degree turn.
         if ((Number(it.rot) || 0) === 45) { delete it.rot; return this._rotate(i, 90); }
