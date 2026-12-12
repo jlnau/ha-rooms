@@ -357,7 +357,27 @@
     o += poly([[0, 0], [W, 0], [W, D], [0, D]], room.outdoor ? "#B4B2A9" : room.floor || "#D3C3A5");
     if (room.outdoor) for (let gx = 0.5; gx < W; gx += 0.5) o += `<polyline points="${ps([[gx, 0], [gx, D]])}" fill="none" stroke="#888780" stroke-width=".4"/>`;
     // In the editor every item is wrapped with its index, so it can be picked up and moved in the preview.
-    const tagIx = (it, svg) => (ctx && ctx.edit && svg ? `<g data-ix="${it._i}">${svg}</g>` : svg);
+    const iconAnchors = {};
+    const topZ = (it) => (it.type === "table" ? Number(it.h || 0.75) : it.type === "fridge" ? Number(it.h || 0.85) : it.type === "bed" ? 0.55 : it.type === "couch" || it.type === "lcouch" ? Number(it.seat || 0.42) : it.type === "car" ? 0.6 : it.type === "rug" ? 0 : it.z ? Math.max(...it.z) : 0.5);
+    // Where an item sits on the screen: things are scaled about this point, and the editor puts its resize handle here.
+    const anchorOf = (it) => {
+      if (it.x && it.y) return P(Math.max(...it.x), Math.max(...it.y), topZ(it));
+      if (it.points && it.points.length) { const n = it.points.length, cx = it.points.reduce((a, q) => a + q[0], 0) / n, cy = it.points.reduce((a, q) => a + q[1], 0) / n; return P(cx, cy, it.type === "pendant" ? H : it.type === "downlights" ? dlZ(it) : H); }
+      if (it.at) return P(it.at[0], it.at[1], it.type === "floor_lamp" ? 0 : it.type === "ceiling" ? H - 0.05 : it.type === "spot" ? Number(it.at[2] || 2) : Number(it.at[2] || 0));
+      if (it.side && it.from != null && it.z) return P(...wallPt(it.side, (Number(it.from) + Number(it.to)) / 2, (Number(it.z[0]) + Number(it.z[1])) / 2));
+      if (it.side && it.from != null) return P(...wallPt(it.side, (Number(it.from) + Number(it.to)) / 2, 1));
+      if (it.from && it.to) { const [a, b] = stripEnds(it); return P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ((a[2] || 0) + (b[2] || 0)) / 2); }
+      return null;
+    };
+    const tagIx = (it, svg, noScale) => {
+      if (!svg) return svg;
+      const k = Number(it.scale);
+      if (!noScale && !it.x && it.type !== "downlights" && isFinite(k) && k > 0 && Math.abs(k - 1) > 0.001) {
+        const a = anchorOf(it);
+        if (a) svg = `<g transform="translate(${a[0].toFixed(1)} ${a[1].toFixed(1)}) scale(${k.toFixed(3)}) translate(${(-a[0]).toFixed(1)} ${(-a[1]).toFixed(1)})">${svg}</g>`;
+      }
+      return ctx && ctx.edit ? `<g data-ix="${it._i}">${svg}</g>` : svg;
+    };
     items.filter((it) => it.type === "rug").forEach((it) => {
       o += tagIx(it, poly(baseOf(it).map((p) => [p[0], p[1], 0.005]), it.color || "#AFA9EC"));
     });
@@ -713,6 +733,8 @@
     // Each window or glass door lets in light in proportion to the weather, the sun's height and what its blinds
     // let through. A sheer blind passes about half, a blockout almost none. When the sun is on that side of the
     // house a patch of direct sunlight falls on the floor; otherwise the window just lifts the room a little.
+    // Daylight is its own thing: nothing a lamp set (its lit area, its colour boost) may leak into it.
+    spillOff = false; gm = 1; curPal = null;
     if (day > 0.02 && !room.outdoor) {
       const SUN = "#FFE7B0", SKY = "#E3EEFF";
       const facing = { n: 0, e: 90, s: 180, w: 270 };
@@ -819,8 +841,10 @@
         else if (it.side && it.from != null && it.z) pts.push(P(...wallPt(it.side, (Number(it.from) + Number(it.to)) / 2, (Number(it.z[0]) + Number(it.z[1])) / 2)));
         else if (it.from && it.to) { const [a, b] = stripEnds(it); pts.push(P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ((a[2] || 0) + (b[2] || 0)) / 2)); }
         const on = allEnts(it).some((e) => isOn(e)), col = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : on ? colOf(allEnts(it).find((e) => isOn(e))) : "#05070f";
+        const isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (Number(it.scale) > 0 ? Number(it.scale) : 1);
+        if (pts[0]) iconAnchors[it._i] = [pts[0][0], pts[0][1], isz];
         pts.forEach((q) => {
-          m += tagIx(it, `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}" style="cursor:pointer"><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="14" fill="${on ? col : "#05070f"}" fill-opacity="${on ? 0.35 : 0.55}" stroke="#E6E3D8" stroke-opacity=".6" stroke-width="1"/>${HR.bulb(Number(q[0]), Number(q[1]), 17, `${clipId}ic${n++}`, on, it.icon)}</g>`);
+          m += tagIx(it, `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}" style="cursor:pointer"><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(14 * isz)}" fill="${on ? col : "#05070f"}" fill-opacity="${on ? 0.35 : 0.55}" stroke="#E6E3D8" stroke-opacity=".6" stroke-width="1"/>${HR.bulb(Number(q[0]), Number(q[1]), 17 * isz, `${clipId}ic${n++}`, on, it.icon)}</g>`, true);
         });
       });
       return m;
@@ -1081,7 +1105,9 @@
 
     // Turns a point on the screen back into a spot on the floor plan, for a given height. The editor uses it to move things in the preview.
     const unP = (sx, sy, z) => { const a = P(0, 0, z), bx = P(1, 0, z), by = P(0, 1, z), m11 = bx[0] - a[0], m12 = by[0] - a[0], m21 = bx[1] - a[1], m22 = by[1] - a[1], det = m11 * m22 - m12 * m21 || 1e-9, dx = sx - a[0], dy = sy - a[1]; return [(dx * m22 - m12 * dy) / det, (m11 * dy - m21 * dx) / det]; };
-    return { svg: o, VW, VH, lights, onCount, unP };
+    const anchors = {};
+    items.forEach((it) => { const a = anchorOf(it); if (a) anchors[it._i] = [a[0], a[1]]; });
+    return { svg: o, VW, VH, lights, onCount, unP, anchors, iconAnchors };
   };
 
   // ---------- Card ----------

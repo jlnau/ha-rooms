@@ -65,6 +65,8 @@
       this.shadowRoot.addEventListener("click", (e) => this._click(e));
       this.shadowRoot.addEventListener("change", (e) => this._change(e));
       this.shadowRoot.addEventListener("pointerdown", (e) => this._down(e));
+      this.shadowRoot.addEventListener("pointermove", (e) => this._tip(e));
+      this.shadowRoot.addEventListener("pointerleave", () => this._tipHide());
       this._move = (e) => this._dragMove(e);
       this._up = (e) => this._dragEnd(e);
     }
@@ -151,6 +153,10 @@
         .card h3{margin:0 0 10px;font-size:15px;font-weight:500}
         .addbtn{width:100%;font-size:15px;padding:10px 14px}
         .pal{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+        #tip{position:fixed;z-index:99999;pointer-events:none;display:none;background:#1c1c1e;color:#fff;border:1px solid #555;border-radius:6px;padding:4px 9px;font-size:12px;line-height:1.35;box-shadow:0 2px 8px #0008;max-width:260px}
+        #tip small{display:block;opacity:.65;font-size:10.5px}
+        #prev [data-ix]{cursor:grab;touch-action:none}
+        #prev [data-ph]{cursor:nwse-resize;touch-action:none}
         .pal button{font-size:13px;padding:5px 10px;display:flex;align-items:center;gap:4px}
         .pal ha-icon{--mdc-icon-size:18px}
         .lbl{font-size:12px;color:var(--secondary-text-color);margin:8px 0 4px}
@@ -315,12 +321,81 @@
       this.shadowRoot.appendChild(dl5);
     }
 
+    // A small label that follows the mouse over the plan and the preview, so you know which thing you are about to move.
+    _tip(e) {
+      if (!this._edit || e.pointerType === "touch") return this._tipHide();
+      const t = e.target && e.target.closest ? e.target.closest("[data-ix],[data-i],[data-ph]") : null;
+      const inPane = t && ((this.shadowRoot.getElementById("prev") || { contains: () => false }).contains(t) || (this.shadowRoot.getElementById("plansvg") || { contains: () => false }).contains(t));
+      if (!inPane) return this._tipHide();
+      let idx = t.dataset.ix != null ? t.dataset.ix : t.dataset.i != null ? t.dataset.i : this._sel, text = "";
+      const it = this._edit.room.items[Number(idx)];
+      if (t.dataset.ph) text = { se: "Drag to resize", scale: "Drag to resize", size: "Drag to resize", icon: "Drag to resize the icon" }[t.dataset.ph] || "";
+      if (t.dataset.h) text = t.dataset.h === "iconscale" ? "Drag to resize the icon" : "Drag to resize";
+      if (!text && it) { const cat = CATALOGUE[it.type] || { label: it.type }; text = `${cat.label}${it.name && it.name !== cat.label ? `: ${this.HR.esc(it.name)}` : ""}${it.entity ? `<small>${this.HR.esc(it.entity)}</small>` : ""}`; }
+      if (!text) return this._tipHide();
+      let tip = this.shadowRoot.getElementById("tip");
+      if (!tip) { tip = document.createElement("div"); tip.id = "tip"; this.shadowRoot.appendChild(tip); }
+      tip.innerHTML = text; tip.style.display = "block";
+      tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 270) + "px"; tip.style.top = e.clientY + 16 + "px";
+    }
+    _tipHide() { const tip = this.shadowRoot.getElementById("tip"); if (tip) tip.style.display = "none"; }
+    _prevPt(e) {
+      const svg = this.shadowRoot.querySelector("#prev svg");
+      if (!svg) return null;
+      const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+      const q = p.matrixTransform(svg.getScreenCTM().inverse());
+      return [q.x, q.y];
+    }
+    // Resize handles drawn on top of the preview for the selected item.
+    _prevHandles(el, r) {
+      const svg = el.querySelector("svg"), rm = this._edit && this._edit.room, it = rm && this._sel != null ? rm.items[this._sel] : null;
+      if (!svg || !it) return;
+      const a = r.anchors && r.anchors[this._sel];
+      let h = "";
+      const dot = (kind, x, y, ax, ay, col) => `<g data-ph="${kind}" data-ax="${ax.toFixed(1)}" data-ay="${ay.toFixed(1)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="${col}" stroke="#fff" stroke-width="1.5"/></g>`;
+      if (a) {
+        if (it.x && it.y) h += dot("se", a[0], a[1], a[0], a[1], "#03a9f4");
+        else if (it.type === "downlights") h += dot("size", a[0] + 36 * (Number(it.size) || 1), a[1], a[0], a[1], "#03a9f4");
+        else h += dot("scale", a[0] + 36 * (Number(it.scale) > 0 ? Number(it.scale) : 1), a[1], a[0], a[1], "#03a9f4");
+      }
+      const ia = r.iconAnchors && r.iconAnchors[this._sel];
+      if (ia) h += dot("icon", ia[0], ia[1] - 24 * ia[2], ia[0], ia[1], "#EF9F27");
+      svg.insertAdjacentHTML("beforeend", h);
+    }
+    _prevHandleDown(e, ph) {
+      const rm = this._edit.room, i = this._sel, it = rm.items[i];
+      if (!it) return;
+      const kind = ph.dataset.ph;
+      e.preventDefault();
+      if (kind === "se") {
+        const z = this._refZ(it), p0 = this._toRoomPrev(e, z);
+        if (!p0) return;
+        this._drag = { i, h: "se", pi: null, start: p0, orig: clone(it), moved: false, prevZ: z };
+        window.addEventListener("pointermove", this._move); window.addEventListener("pointerup", this._up); window.addEventListener("pointercancel", this._up);
+        return;
+      }
+      const ax = Number(ph.dataset.ax), ay = Number(ph.dataset.ay), q0 = this._prevPt(e);
+      if (!q0) return;
+      const d0 = Math.max(10, Math.hypot(q0[0] - ax, q0[1] - ay));
+      const s0 = kind === "size" ? Number(it.size) || 1 : kind === "icon" ? (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) : (Number(it.scale) > 0 ? Number(it.scale) : 1);
+      const mv = (ev) => {
+        const q = this._prevPt(ev); if (!q) return;
+        const f = Math.hypot(q[0] - ax, q[1] - ay) / d0;
+        if (kind === "size") it.size = Math.round(clamp(s0 * f, 0.4, 5) * 10) / 10;
+        else if (kind === "icon") it.iconSize = Math.round(clamp(s0 * f, 0.3, 6) * 20) / 20;
+        else it.scale = Math.round(clamp(s0 * f, 0.3, 6) * 20) / 20;
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+      };
+      const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); this._renderProps(); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    }
     _renderPreviewOnly() {
       const el = this.shadowRoot.getElementById("prev");
       if (!el || !this._edit) return;
       let r;
       try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e), edit: true }); this._unP = r.unP; } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
       el.innerHTML = `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="hint">${r.onCount} of ${r.lights.length} lights on right now</div>`;
+      this._prevHandles(el, r);
     }
 
     _roomSettingsHtml() {
@@ -376,7 +451,8 @@
       }
       const cat = CATALOGUE[it.type] || { label: it.type, fields: [] };
       const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
-      const fieldList = (cat.fields || []).concat(isLight && !(cat.fields || []).some((f) => f[0] === "icon") ? [["icon", "Icon on the light (more visible)", "icon"]] : []);
+      const hasIconMarker = isLight && it.icon && it.icon !== "none" && it.type !== "downlights" && it.type !== "ceiling";
+      const fieldList = (cat.fields || []).concat(isLight && !(cat.fields || []).some((f) => f[0] === "icon") ? [["icon", "Icon on the light (more visible)", "icon"]] : [], !it.x && it.type !== "downlights" && !it.type.startsWith("__") ? [["scale", "Size (1 = normal)", "plain"]] : [], hasIconMarker ? [["iconSize", "Icon size (1 = normal)", "plain"]] : []);
       const fieldHtml = fieldList.map(([path, label, kind]) => {
         const v = getPath(it, path);
         if (kind === "icon") {
@@ -560,10 +636,27 @@
           g += `<g data-i="${i}"><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".25" fill="transparent"/><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".16" fill="${isPlant ? "#97C459" : lightFill}" stroke="${stroke}" stroke-width="${sw}"/><title>${label}</title>
             ${sel ? `<text x="${it.at[0]}" y="${it.at[1] + 0.32}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
         }
+        // Resize handles for everything that is not a box: size (blue square) and the icon on it (orange dot).
+        if (sel && !it.x && it.type !== "downlights") {
+          const cc = this._planCentre(it);
+          if (cc) {
+            const k = Number(it.scale) > 0 ? Number(it.scale) : 1, hasIcon = it.icon && it.icon !== "none" && it.type !== "ceiling";
+            g += `<rect data-i="${i}" data-h="scale" x="${cc[0] + 0.3 * k - 0.06}" y="${cc[1] - 0.06}" width=".12" height=".12" fill="${selCol}" style="cursor:ew-resize"><title>Drag to resize</title></rect>`;
+            if (hasIcon) g += `<circle data-i="${i}" data-h="iconscale" cx="${cc[0]}" cy="${cc[1] - 0.3 * (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1)}" r=".07" fill="#EF9F27" stroke="#fff" stroke-width=".02" style="cursor:ns-resize"><title>Drag to resize the icon</title></circle>`;
+          }
+        }
       });
       g += `<text x="${W / 2}" y="${-0.2}" font-size=".16" text-anchor="middle" fill="var(--secondary-text-color)">North · ${W} m</text>`;
       g += `<text x="${-0.2}" y="${D / 2}" font-size=".16" text-anchor="middle" fill="var(--secondary-text-color)" transform="rotate(-90 ${-0.2} ${D / 2})">${D} m</text>`;
       el.innerHTML = `<svg class="plan" id="plansvg" viewBox="${-m} ${-m} ${W + 2 * m} ${D + 2 * m}">${g}</svg>`;
+    }
+    _planCentre(it) {
+      if (it.points && it.points.length) return [it.points.reduce((a, q) => a + q[0], 0) / it.points.length, it.points.reduce((a, q) => a + q[1], 0) / it.points.length];
+      if (it.at) return [Number(it.at[0]), Number(it.at[1])];
+      const W = Number(this._edit.room.size[0]), D = Number(this._edit.room.size[1]);
+      if (it.side && it.from != null) { const t = (Number(it.from) + Number(it.to)) / 2; return { n: [t, 0.12], s: [t, D - 0.12], w: [0.12, t], e: [W - 0.12, t] }[it.side]; }
+      if (it.from && it.to && Array.isArray(it.from)) return [(it.from[0] + it.to[0]) / 2, (it.from[1] + it.to[1]) / 2];
+      return null;
     }
     _planRank(it) {
       if (it.type === "rug") return 0;
@@ -626,6 +719,8 @@
         window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
         return;
       }
+      const phd = e.target.closest && e.target.closest("[data-ph]");
+      if (phd && this._edit && this.shadowRoot.getElementById("prev").contains(phd)) return this._prevHandleDown(e, phd);
       const pv = e.target.closest && e.target.closest("[data-ix]");
       if (pv && this._edit && this.shadowRoot.getElementById("prev").contains(pv)) {
         // Pick an item up in the 3D preview and drag it: the floor plan and the preview follow.
@@ -670,6 +765,15 @@
       if (!d.moved && Math.hypot(dx, dy) < 0.04) return;
       d.moved = true;
       const o = d.orig, it = rm.items[d.i];
+      if (d.h === "scale" || d.h === "iconscale") {
+        const cc = this._planCentre(o);
+        if (!cc) return;
+        const dist = Math.hypot(p[0] - cc[0], p[1] - cc[1]);
+        if (d.h === "scale") it.scale = Math.round(clamp(dist / 0.3, 0.3, 6) * 20) / 20;
+        else it.iconSize = Math.round(clamp(dist / 0.3, 0.3, 6) * 20) / 20;
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
       if (o.x && o.y) {
         if (d.h === "se" && Number(o.rot)) {
           // Resizing a turned item: the opposite corner stays put, the size is measured along the item's own axes.
@@ -699,6 +803,11 @@
         const t = side === "n" || side === "s" ? p[0] : p[1];
         const from = r2(clamp(snap(t - L / 2), 0, len - L));
         it.side = side; it.from = from; it.to = r2(from + L);
+      } else if (o.points && d.pi == null && d.h !== "dl") {
+        // Moving the whole fitting (picked up in the preview): every point moves together.
+        const xs = o.points.map((q) => q[0]), ys = o.points.map((q) => q[1]);
+        const ddx = clamp(snap(dx), -Math.min(...xs), W - Math.max(...xs)), ddy = clamp(snap(dy), -Math.min(...ys), D - Math.max(...ys));
+        it.points = o.points.map((q) => [r2(q[0] + ddx), r2(q[1] + ddy)]);
       } else if (o.points && d.pi != null && d.h === "dl") {
         const c = o.points[d.pi];
         it.size = Math.round(clamp(Math.hypot(p[0] - c[0], p[1] - c[1]) / 0.092, 0.4, 5) * 10) / 10;
@@ -710,7 +819,8 @@
         it.from = [r2(o.from[0] + ddx), r2(o.from[1] + ddy), o.from[2]];
         it.to = [r2(o.to[0] + ddx), r2(o.to[1] + ddy), o.to[2]];
       } else if (o.at) {
-        it.at = [r2(clamp(snap(p[0]), 0, W)), r2(clamp(snap(p[1]), 0, D))].concat(o.at.length > 2 ? [o.at[2]] : []);
+        const bx = d.prevZ != null ? o.at[0] + dx : p[0], by = d.prevZ != null ? o.at[1] + dy : p[1];
+        it.at = [r2(clamp(snap(bx), 0, W)), r2(clamp(snap(by), 0, D))].concat(o.at.length > 2 ? [o.at[2]] : []);
         this._sitOnTop(it, d.i);
       }
       this._dirty = true;

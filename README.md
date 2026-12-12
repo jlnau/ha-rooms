@@ -104,3 +104,10 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 - Any light can have an **Icon on the light** (wall panels, strips, lamps, pendants...), drawn clearly on top without moving the light.
 - Items can be **dragged in the Preview** as well as on the floor plan.
 - The dashboard card always uses the viewing angle chosen in the designer; the card no longer has its own viewing-angle setting.
+
+## 0.1.33
+
+- Everything can be moved in the Preview, including downlights and pendants (the whole fitting moves together).
+- Hover over anything in the plan or the Preview and a label shows what it is (type, name, entity).
+- Resize anything: boxes keep their corner handle (now in the Preview too); every other item has a size handle (blue) and lights with an icon have an icon-size handle (orange), in both the plan and the Preview. Also "Size" and "Icon size" fields in the properties.
+- Fix: the window's daylight wash on the floor no longer disappears when a light with its own lit area is turned on.
