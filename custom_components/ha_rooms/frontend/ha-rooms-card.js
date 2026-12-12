@@ -769,6 +769,22 @@
           else { list.push({ x: [x0, x1], y: [y0, y0 + at], z: [zs, 0.62], col }); list.push({ x: [x0, x1], y: [y1 - at, y1], z: [zs, 0.62], col }); }
           return parts(list);
         }
+        case "lcouch": {
+          // L-shaped corner couch: two legs of seat depth `arm` along the two walls that meet at `corner`. Drag-sizable like any box.
+          const col = it.color || "#888780", zs = Number(it.seat || 0.42), cn = it.corner || "nw", d0 = Number(it.arm || 0.9);
+          const [x0, x1] = [Math.min(...it.x), Math.max(...it.x)], [y0, y1] = [Math.min(...it.y), Math.max(...it.y)];
+          const Wd = x1 - x0, Hd = y1 - y0, d = Math.min(d0, Wd - 0.2, Hd - 0.2), bt = 0.22, at = 0.15, bk = shade(col, 0.92);
+          const wx = cn[1] === "w", wy = cn[0] === "n";
+          const X = (a, b) => (wx ? [x0 + a, x0 + b] : [x1 - b, x1 - a]), Y = (a, b) => (wy ? [y0 + a, y0 + b] : [y1 - b, y1 - a]);
+          return parts([
+            { x: X(0, Wd), y: Y(0, d), z: [0, zs], col },
+            { x: X(0, d), y: Y(d, Hd), z: [0, zs], col },
+            { x: X(0, Wd), y: Y(0, bt), z: [zs, 0.85], col: bk },
+            { x: X(0, bt), y: Y(bt, Hd), z: [zs, 0.85], col: bk },
+            { x: X(Wd - at, Wd), y: Y(bt, d), z: [zs, 0.62], col },
+            { x: X(bt, d), y: Y(Hd - at, Hd), z: [zs, 0.62], col },
+          ]);
+        }
         case "table": {
           const col = it.color || "#BA7517", h = Number(it.h || 0.75), leg = shade(col, 0.7);
           const [x0, x1] = [Math.min(...it.x), Math.max(...it.x)], [y0, y1] = [Math.min(...it.y), Math.max(...it.y)];

@@ -29,6 +29,7 @@
     tree: { label: "Tree light", icon: "mdi:pine-tree", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.5] }) },
     couch: { label: "Couch", icon: "mdi:sofa", xy: true, fields: [...XY, ["back", "Back against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1.1), r2(W / 2 + 1.1)], y: [r2(D / 2 - 0.45), r2(D / 2 + 0.45)], back: "n", color: "#888780" }) },
     table: { label: "Table", icon: "mdi:table-furniture", xy: true, fields: [...XY, ["h", "Height"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.9), r2(W / 2 + 0.9)], y: [r2(D / 2 - 0.5), r2(D / 2 + 0.5)], h: 0.75, color: "#BA7517" }) },
+    lcouch: { label: "L-shaped couch", icon: "mdi:sofa-outline", xy: true, fields: [...XY, ["arm", "Seat depth"], ["corner", "Backs meet in the", "corner"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1.3), r2(W / 2 + 1.3)], y: [r2(D / 2 - 1.1), r2(D / 2 + 1.1)], arm: 0.9, corner: "nw", color: "#888780" }) },
     bed: { label: "Bed", icon: "mdi:bed", xy: true, fields: [...XY, ["head", "Head against", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.8), r2(W / 2 + 0.8)], y: [0.05, 2.1], head: "n", color: "#888780" }) },
     box: { label: "Cupboard or bench", icon: "mdi:cupboard", xy: true, fields: [...XY, ["z.0", "Bottom height"], ["z.1", "Top height"], ["color", "Colour", "color"]], make: (W) => ({ x: [r2(W / 2 - 0.6), r2(W / 2 + 0.6)], y: [0, 0.6], z: [0, 0.9], color: "#D3D1C7" }) },
     car: { label: "Car", icon: "mdi:car", xy: true, fields: [...XY, ["front", "Nose points to", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.95), r2(W / 2 + 0.95)], y: [r2(D / 2 - 2.3), r2(D / 2 + 2.3)], front: "s", color: "#378ADD" }) },
@@ -39,7 +40,7 @@
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
   const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
-  const FURN_KEYS = ["couch", "table", "bed", "fridge", "car", "box", "rug", "plant", "tv"];
+  const FURN_KEYS = ["couch", "lcouch", "table", "bed", "fridge", "car", "box", "rug", "plant", "tv"];
   const SWITCH_KEYS = ["fountain", "projector"];
   const LIGHT_SHOW = LIGHT_KEYS.filter((k) => k !== "projector");
   const SITS = ["table_lamp", "tetris", "tree", "plant", "fountain"];
@@ -377,6 +378,7 @@
       const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
       const fieldHtml = (cat.fields || []).map(([path, label, kind]) => {
         const v = getPath(it, path);
+        if (kind === "corner") return `<label class="f">${label}<select data-item="${path}">${[["nw", "North-west corner"], ["ne", "North-east corner"], ["se", "South-east corner"], ["sw", "South-west corner"]].map(([k, n]) => `<option value="${k}" ${(v || "nw") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "mount") return `<label class="f">How it is fitted<select data-item="${path}">${[["", "Free (as placed)"], ["wall", "Wall mounted"], ["floor", "On the floor"], ["under", "Under furniture (hidden)"]].map(([k, n]) => `<option value="${k}" ${(v || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "color") return `<label class="f">${label}<input type="color" data-item="${path}" value="${v || "#888780"}"></label>`;
@@ -467,6 +469,12 @@
         if (it.x && it.y) {
           const x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y);
           let shape = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="${it.color || "#B4B2A9"}" fill-opacity="${it.type === "rug" ? 0.5 : 0.85}" stroke="${stroke}" stroke-width="${sw}"/>`;
+          if (it.type === "lcouch") {
+            const cn = it.corner || "nw", Wd = x1 - x0, Hd = y1 - y0, d = Math.min(Number(it.arm || 0.9), Wd - 0.2, Hd - 0.2), wx = cn[1] === "w", wy = cn[0] === "n";
+            const px = (a) => (wx ? x0 + a : x1 - a), py = (a) => (wy ? y0 + a : y1 - a);
+            const pts = [[0, 0], [Wd, 0], [Wd, d], [d, d], [d, Hd], [0, Hd]].map(([a, b]) => `${px(a)},${py(b)}`).join(" ");
+            shape = `<rect x="${x0}" y="${y0}" width="${Wd}" height="${Hd}" fill="transparent" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray=".05 .05" stroke-opacity=".45"/><polygon points="${pts}" fill="${it.color || "#888780"}" fill-opacity=".85" stroke="${stroke}" stroke-width="${sw}"/>`;
+          }
           if (it.type === "car") {
             // Top-down car: drawn nose-down in its own space, then turned so the nose points to `front`.
             const fr = it.front || (y1 - y0 >= x1 - x0 ? "s" : "e"), ay = fr === "n" || fr === "s";
@@ -846,7 +854,8 @@
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dx = x - cx, dy = y - cy;
         const lx = cx + dx * Math.cos(-a) - dy * Math.sin(-a), ly = cy + dx * Math.sin(-a) + dy * Math.cos(-a);
         if (lx < x0 || lx > x1 || ly < y0 || ly > y1) return;
-        const top = o.type === "table" ? Number(o.h || 0.75) : o.type === "fridge" ? Number(o.h || 0.85) : o.type === "bed" ? 0.55 : o.type === "couch" ? Number(o.seat || 0.42) : o.z ? Math.max(...o.z) : 0.9;
+        if (o.type === "lcouch") { const d = Number(o.arm || 0.9), cn = o.corner || "nw", u = cn[1] === "w" ? lx - x0 : x1 - lx, v = cn[0] === "n" ? ly - y0 : y1 - ly; if (u > d && v > d) return; }
+        const top = o.type === "table" ? Number(o.h || 0.75) : o.type === "fridge" ? Number(o.h || 0.85) : o.type === "bed" ? 0.55 : (o.type === "couch" || o.type === "lcouch") ? Number(o.seat || 0.42) : o.z ? Math.max(...o.z) : 0.9;
         z = Math.max(z, top);
       });
       return r2(z);
@@ -876,6 +885,7 @@
         it.x = [r2(nx0), r2(nx0 + nw)];
         it.y = [r2(ny0), r2(ny0 + nh)];
         if (it.back) it.back = cw[it.back];
+        if (it.corner) it.corner = { nw: "ne", ne: "se", se: "sw", sw: "nw" }[it.corner];
         if (it.head) it.head = cw[it.head];
         if (it.front) it.front = cw[it.front];
       } else if (it.side && it.from != null) {

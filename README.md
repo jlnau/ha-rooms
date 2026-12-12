@@ -90,3 +90,7 @@ Add a **Car** from the furniture palette. It draws as a proper car in the room p
 - **Rotate 45°**: select furniture and use the 45° button (or the small "45" circle on the plan). Every second press completes a 90° turn.
 - **Plant water feature** (Switches): a small bowl with a plant, controlled by any switch entity. It glows blue with running water when on, and tapping it toggles the switch.
 - **Add to the room** is now a button that opens a popup with Lights, Switches and Furniture and things.
+
+## L-shaped couch (0.1.27)
+
+Furniture and things > **L-shaped couch**. Drag the small square to resize it, set the seat depth, and choose which corner the two backs meet in. Rotating turns the corner too.
