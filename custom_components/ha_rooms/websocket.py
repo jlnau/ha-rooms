@@ -46,6 +46,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_delete)
     websocket_api.async_register_command(hass, ws_order)
+    websocket_api.async_register_command(hass, ws_settings)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha_rooms/list"})
@@ -121,3 +122,26 @@ async def ws_order(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         return
     await store.async_set_order(msg["order"])
     connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "ha_rooms/settings",
+        vol.Required("settings"): vol.Schema(
+            {
+                vol.Optional("weather"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("north"): vol.All(vol.Coerce(float), vol.Range(min=-360, max=360)),
+                vol.Optional("quality"): vol.In(["low", "medium", "high"]),
+                vol.Optional("mode"): vol.In(["2d", "3d"]),
+            }
+        ),
+    }
+)
+@websocket_api.async_response
+async def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    store = _store(hass, connection, msg["id"])
+    if store is None:
+        return
+    await store.async_set_settings({**store.settings, **msg["settings"]})
+    connection.send_result(msg["id"], store.settings)

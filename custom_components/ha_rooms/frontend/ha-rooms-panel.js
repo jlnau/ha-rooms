@@ -97,6 +97,7 @@
       } catch (err) { console.error("Rooms: could not load the card", err); }
       this.HR = window.haRooms;
       this.HR.ensure(this._hass);
+      if (this.HR.use3d()) this.HR.load3d().then(() => { if (this._mode === "edit") this._renderPreviewOnly(); });
       this._ready = true;
       this._render();
       this._findLegacy();
@@ -186,6 +187,8 @@
         .row .inl{display:flex;flex-direction:column;font-size:12px;color:var(--secondary-text-color);gap:2px}
         .ent{font-size:12px;color:var(--secondary-text-color);margin-top:2px}
         .prev svg{display:block;width:100%;height:auto}
+        .prev{position:relative}#prev{position:relative}#prev .v3{position:relative;width:100%}#prev .v3 canvas{touch-action:none;cursor:grab}
+        .prev svg.ov3{position:absolute;left:0;top:0;width:auto;height:auto}
         .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
         .empty{color:var(--secondary-text-color);font-size:14px}
         .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
@@ -205,8 +208,9 @@
       const legacy = this._legacyRooms();
       const notLoaded = !HR.loaded;
       this.shadowRoot.innerHTML = this._css() + `
-        <div class="bar"><ha-menu-button></ha-menu-button><div class="ttl">Rooms</div><button data-a="new">+ New room</button></div>
+        <div class="bar"><ha-menu-button></ha-menu-button><div class="ttl">Rooms</div><button data-a="settings" title="Weather, north, 3D quality">⚙ Settings</button><button data-a="new">+ New room</button></div>
         <div class="wrap">
+          ${HR.loaded && !(HR.settings && HR.settings.weather) ? `<div class="banner"><span>Pick your weather and which way north points first (Settings), so every room gets the same sky and sun.</span><button data-a="settings">Open settings</button></div>` : ""}
           ${notLoaded ? `<div class="banner"><span>${HR.failed ? "The Rooms integration isn't answering. Check it's set up under Settings → Devices and services." : "Loading your rooms…"}</span></div>` : ""}
           ${legacy.length && HR.loaded ? `<div class="banner"><span>Found ${legacy.length} room${legacy.length > 1 ? "s" : ""} from the earlier room card (${legacy.map(([, r]) => HR.esc(r.name)).join(", ")}).</span><button class="pri" data-a="import">Import</button></div>` : ""}
           <div class="grid" id="tiles"></div>
@@ -330,6 +334,19 @@
     // A small label that follows the mouse over the plan and the preview, so you know which thing you are about to move.
     _tip(e) {
       if (!this._edit || e.pointerType === "touch") return this._tipHide();
+      if (this._is3d() && this._v3box && this._v3box.contains(e.target)) {
+        const now = Date.now();
+        if (this._tipT && now - this._tipT < 60) return;
+        this._tipT = now;
+        const hit = this._r3.pick(e), it = hit && hit.kind === "item" ? this._edit.room.items[hit.ix] : null;
+        if (!it) return this._tipHide();
+        const cat = CATALOGUE[it.type] || { label: it.type };
+        let tip = this.shadowRoot.getElementById("tip");
+        if (!tip) { tip = document.createElement("div"); tip.id = "tip"; this.shadowRoot.appendChild(tip); }
+        tip.innerHTML = `${cat.label}${it.name && it.name !== cat.label ? `: ${this.HR.esc(it.name)}` : ""}${it.entity ? `<small>${this.HR.esc(it.entity)}</small>` : ""}`; tip.style.display = "block";
+        tip.style.left = Math.min(e.clientX + 14, window.innerWidth - 270) + "px"; tip.style.top = e.clientY + 16 + "px";
+        return;
+      }
       const t = e.target && e.target.closest ? e.target.closest("[data-ix],[data-i],[data-ph]") : null;
       const inPane = t && ((this.shadowRoot.getElementById("prev") || { contains: () => false }).contains(t) || (this.shadowRoot.getElementById("plansvg") || { contains: () => false }).contains(t));
       if (!inPane) return this._tipHide();
@@ -346,6 +363,7 @@
     }
     _tipHide() { const tip = this.shadowRoot.getElementById("tip"); if (tip) tip.style.display = "none"; }
     _prevPt(e) {
+      if (this._is3d() && this._v3box) { const r = this._r3.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
       const svg = this.shadowRoot.querySelector("#prev svg");
       if (!svg) return null;
       const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
@@ -420,13 +438,96 @@
       const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); this._renderProps(); };
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     }
+    _is3d() { return this.HR.use3d() && !!this.HR.three; }
     _renderPreviewOnly() {
       const el = this.shadowRoot.getElementById("prev");
       if (!el || !this._edit) return;
+      if (this._is3d()) return this._renderPreview3d(el);
+      this._drop3d();
       let r;
       try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e), edit: true }); this._unP = r.unP; this._zpx = r.zpx; } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
       el.innerHTML = `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="hint">${r.onCount} of ${r.lights.length} lights on right now</div>`;
       this._prevHandles(el, r);
+    }
+    _drop3d() { if (this._r3) { try { this._r3.dispose(); } catch (e) { /* gone */ } this._r3 = null; } this._v3box = null; }
+    _renderPreview3d(el) {
+      const HR = this.HR, rm = this._edit.room, S = HR.settings || {};
+      if (!this._v3box || !el.contains(this._v3box)) {
+        this._drop3d();
+        el.innerHTML = `<div class="v3"></div><svg class="ov3" xmlns="http://www.w3.org/2000/svg"></svg><div class="hint" id="h3"></div>`;
+        this._v3box = el.querySelector(".v3");
+        this._r3 = HR.three.create(this._v3box, {});
+      }
+      try {
+        this._r3.update({ room: rm, st: (e) => this._st(e), states: this._hass.states, settings: { north: S.north, weather: S.weather || "", quality: S.quality }, edit: true });
+        this._r3.select && this._r3.select(this._sel);
+      } catch (err) { el.innerHTML = `<div class="err">${HR.esc(err.message)}</div>`; this._drop3d(); return; }
+      const lights = (rm.items || []).filter((i) => HR.LIGHT_TYPES.includes(i.type) && i.entity), on = lights.filter((i) => { const q = this._st(i.entity); return q && q.state === "on"; }).length;
+      el.querySelector("#h3").textContent = `${on} of ${lights.length} lights on right now`;
+      this._zpx3();
+      this._handles3d();
+      this._r3.onFit = () => { this._zpx3(); this._handles3d(); this.HR.iconMarks3d(this._r3, this._edit.room, (e) => this._st(e), this._v3box); };
+      this.HR.iconMarks3d(this._r3, rm, (e) => this._st(e), this._v3box);
+    }
+    // Pixels per metre going straight up, near the middle of the room (for Shift-dragging things up and down).
+    _zpx3() {
+      const rm = this._edit.room, cx = Number(rm.size[0]) / 2, cy = Number(rm.size[1]) / 2, a = this._r3.project(cx, cy, 0), b = this._r3.project(cx, cy, 1);
+      this._zpx = Math.abs(a[1] - b[1]) || 1;
+    }
+    // Resize handles for the selected item, drawn over the 3D view.
+    _handles3d() {
+      const ov = this.shadowRoot.querySelector("#prev .ov3"), rm = this._edit && this._edit.room, it = rm && this._sel != null ? rm.items[this._sel] : null;
+      if (!ov) return;
+      const box = this._v3box.getBoundingClientRect();
+      ov.setAttribute("viewBox", `0 0 ${box.width.toFixed(0)} ${box.height.toFixed(0)}`);
+      ov.style.cssText = `position:absolute;left:0;top:0;width:${box.width}px;height:${box.height}px;pointer-events:none`;
+      if (!it) { ov.innerHTML = ""; return; }
+      const z = this._refZ(it), P = (x, y, zz) => this._r3.project(x, y, zz);
+      let a = null;
+      if (it.x && it.y) a = P(Math.max(...it.x), Math.max(...it.y), 0);
+      else { const c = this._planCentre(it); if (c) a = P(c[0], c[1], z); }
+      if (!a) { ov.innerHTML = ""; return; }
+      const dot = (kind, x, y, ax, ay, col) => `<g data-ph="${kind}" data-ax="${ax.toFixed(1)}" data-ay="${ay.toFixed(1)}" style="pointer-events:all;cursor:nwse-resize;touch-action:none"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="${col}" stroke="#fff" stroke-width="1.5"/></g>`;
+      let h = "";
+      if (it.x && it.y) h = dot("se", a[0], a[1], a[0], a[1], "#03a9f4");
+      else if (it.type === "downlights") h = dot("size", a[0] + 36 * (Number(it.size) || 1), a[1], a[0], a[1], "#03a9f4");
+      else if (it.type === "monitor") h = dot("msize", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
+      else if (it.from || it.side) h = dot("len", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
+      else h = dot("scale", a[0] + 36 * (Number(it.scale) > 0 ? Number(it.scale) : 1), a[1], a[0], a[1], "#03a9f4");
+      ov.innerHTML = h;
+    }
+    // ---------- Settings (one set for every room) ----------
+    _openSettings() {
+      const HR = this.HR, S = Object.assign({ weather: "", north: 12.6, quality: "medium", mode: "3d" }, HR.settings || {});
+      const wx = Object.keys(this._hass.states).filter((e) => e.startsWith("weather."));
+      const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(v) === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+      const m = document.createElement("div");
+      m.id = "setdlg";
+      m.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:12px;box-sizing:border-box";
+      m.innerHTML = `<div style="width:min(520px,100%);max-height:100%;overflow:auto;border-radius:16px;background:var(--card-background-color,#fff);color:var(--primary-text-color);padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.5);font:14px sans-serif">
+        <h3 style="margin:0 0 12px">Settings for every room</h3>
+        <label class="f" style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px">Weather
+          <select id="s-wx"><option value="">Pick one automatically</option>${wx.map((e) => `<option value="${e}" ${S.weather === e ? "selected" : ""}>${HR.esc((this._hass.states[e].attributes || {}).friendly_name || e)} (${e})</option>`).join("")}</select></label>
+        <label class="f" style="display:flex;flex-direction:column;gap:4px;margin-bottom:4px">Which way the top of the floor plan points (degrees east of true north)
+          <input id="s-n" type="number" step="0.1" value="${S.north}"></label>
+        <div style="font-size:12px;color:var(--secondary-text-color);margin-bottom:12px">Your house plan has north about 12.6° to the left of straight up, so the top of every room points about 12.6° east of north. The sun and its shadows use this.</div>
+        <label class="f" style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px">Rooms are drawn in
+          ${sel("s-mode", [["3d", "3D (sun, shadows, real light)"], ["2d", "2D drawing"]], S.mode)}</label>
+        <label class="f" style="display:flex;flex-direction:column;gap:4px;margin-bottom:16px">3D quality
+          ${sel("s-q", [["low", "Low (older phones and tablets)"], ["medium", "Medium"], ["high", "High (sharper shadows)"]], S.quality)}</label>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button data-x="cancel">Cancel</button><button data-x="ok" style="background:var(--primary-color);color:#fff;border:0;border-radius:8px;padding:6px 14px">Save</button></div></div>`;
+      m.addEventListener("click", async (e) => {
+        const x = e.target.dataset && e.target.dataset.x;
+        if (e.target === m || x === "cancel") return m.remove();
+        if (x !== "ok") return;
+        const v = (id) => m.querySelector("#" + id).value;
+        try {
+          const res = await this._hass.callWS({ type: "ha_rooms/settings", settings: { weather: v("s-wx"), north: Number(v("s-n")) || 0, mode: v("s-mode"), quality: v("s-q") } });
+          HR.settings = Object.assign({}, HR.settings, res);
+          m.remove(); this._toast("Settings saved"); HR.fire();
+        } catch (err) { this._toast(`Couldn't save settings: ${err.message || err.code || err}`); }
+      });
+      this.shadowRoot.appendChild(m);
     }
 
     _roomSettingsHtml() {
@@ -463,8 +564,7 @@
           <label class="f">Floor colour<input type="color" data-room="floor" value="${rm.floor || "#D3C3A5"}"></label>
           <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="outdoor" ${rm.outdoor ? "checked" : ""}>Outdoor area</label>
           <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="daylight" ${rm.daylight === false ? "" : "checked"}>Daylight comes in through the windows</label>
-          <label class="f">Weather entity for daylight<input list="weathers" data-room="weather" placeholder="${esc(this.HR.pickWeather(this._hass))}" value="${esc(rm.weather || "")}"></label>
-          <div class="hint">Cloud and rain dim the daylight, and closed blinds (blockout most of all) block it. Leave the weather blank to use the one shown.</div>
+          <div class="hint">Cloud and rain dim the daylight, and closed blinds (blockout most of all) block it. The weather, the way north points and the 3D quality are set once for every room under Settings on the rooms list.</div>
         </div></details></div>
         <div class="card"><details><summary>Walls</summary><div class="hint">Each side is a wall unless you split it and mark part of it open, for example where it opens into the next room.</div>${sideRows}</details></div>
         <div class="card"><details><summary>Windows and doors (${rm.openings.length})</summary><div class="hint">Side, type, starts at, ends at (metres along the side, from its west or north end), bottom height, top height. Add a door or window sensor and it shows open or closed.</div>${openRows}<button data-a="addopen">+ Add a window or door</button></details></div>
@@ -712,6 +812,7 @@
     // ---------- Dragging on the plan ----------
     // A spot in the preview, turned back into room coordinates at the given height.
     _toRoomPrev(e, z) {
+      if (this._is3d() && this._r3) return this._r3.unproject(e, z);
       const svg = this.shadowRoot.querySelector("#prev svg");
       if (!svg || !this._unP) return null;
       const p = svg.createSVGPoint();
@@ -783,10 +884,13 @@
       }
       const phd = e.target.closest && e.target.closest("[data-ph]");
       if (phd && this._edit && this.shadowRoot.getElementById("prev").contains(phd)) return this._prevHandleDown(e, phd);
+      let pvIx = null;
       const pv = e.target.closest && e.target.closest("[data-ix]");
-      if (pv && this._edit && this.shadowRoot.getElementById("prev").contains(pv)) {
-        // Pick an item up in the 3D preview and drag it: the floor plan and the preview follow.
-        const i = Number(pv.dataset.ix), it0 = this._edit.room.items[i];
+      if (pv && this._edit && this.shadowRoot.getElementById("prev").contains(pv)) pvIx = Number(pv.dataset.ix);
+      else if (this._edit && this._is3d() && this._v3box && this._v3box.contains(e.target)) { const hit = this._r3.pick(e); if (hit && hit.kind === "item") pvIx = hit.ix; }
+      if (pvIx != null) {
+        // Pick an item up in the preview and drag it: the floor plan and the preview follow.
+        const i = pvIx, it0 = this._edit.room.items[i];
         if (!it0) return;
         const z = this._refZ(it0), p0 = this._toRoomPrev(e, z);
         if (!p0) return;
@@ -965,6 +1069,7 @@
       const a = b.dataset.a, rm = this._edit && this._edit.room;
       switch (a) {
         case "new": return this._startEdit(null);
+        case "settings": return this._openSettings();
         case "edit": return this._startEdit(b.dataset.id);
         case "add": return this._openAdd(b.dataset.id);
         case "import": return this._import();

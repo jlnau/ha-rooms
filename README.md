@@ -143,3 +143,15 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.41
 
 - **Camera angle per room.** In the room editor, "Direction" picks which corner is at the back, "Turn" swings the view up to 30 degrees either way from the corner view (so you are not looking straight into the corner), and "Camera height" sets how high you look from (15 to 60 degrees). Every room now defaults to a 28 degree camera height (it was 35); choose "Classic isometric (35°)" to get the old look back. Dragging, resizing and tooltips in the Preview work at any angle.
+
+## 0.2.0
+
+- **3D rooms.** Rooms are now drawn as real 3D scenes (Three.js), in the editor Preview and on dashboard cards. The 2D drawing is still there as a fallback and a choice: Settings, "Rooms are drawn in". If a device has no WebGL, rooms stay 2D automatically. The 3D engine is a separate file, `ha-rooms-3d.js`, loaded the first time a room needs it; its source is in `src3d/` (build it with `npm install && node build.mjs` there).
+- **Real sun and shadows.** The sun comes from `sun.sun` and is turned by the building's north (12.6 degrees, see `docs/floorplan.md`), so sunlight patches and window and furniture shadows move through the day. A window facing away from the sun gets no direct sun, just bright sky light.
+- **Blinds** (sheer and blockout) hang at their true position, pleated, and let through the matching amount of light and shadow.
+- **Lights** glow in the colour of the globe, at its brightness. LED strips follow their colour palettes, and a light's glow area (the rectangle in the plan) limits where it shines.
+- **One weather, one north, for the whole app.** A new Settings button on the rooms list sets the weather entity, the north bearing, the 3D quality (low, medium, high) and 2D or 3D. The per-room weather field is gone.
+- **Editing in 3D.** Drag furniture and lights in the Preview as before (Shift to go up and down, blue handle to resize), or in the top-down floor plan. Tap or hold things on a card the same as the 2D card (tap toggles, hold opens details, blinds open the blind card).
+- Furniture models (Kenney Furniture Kit and Household Goods, both CC0) are in `frontend/models/` for use later.
+- A restore point for the 2D app is commit `c6aa51c` (0.1.41).
+- Needs a Home Assistant restart after updating (new settings in the backend), then a hard refresh of the browser.

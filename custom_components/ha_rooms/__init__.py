@@ -31,8 +31,10 @@ FRONTEND_DIR = Path(__file__).parent / "frontend"
 
 def _files_hash() -> str:
     h = hashlib.sha256()
-    for name in (CARD_FILE, PANEL_FILE):
-        h.update((FRONTEND_DIR / name).read_bytes())
+    for name in (CARD_FILE, PANEL_FILE, "ha-rooms-3d.js"):
+        p = FRONTEND_DIR / name
+        if p.exists():
+            h.update(p.read_bytes())
     return h.hexdigest()[:10]
 
 

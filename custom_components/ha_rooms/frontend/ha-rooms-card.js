@@ -12,6 +12,7 @@
 
   // ---------- Live room store ----------
   HR.rooms = HR.rooms || {};
+  HR.settings = HR.settings || { weather: "", north: 12.6, quality: "medium", mode: "3d" };
   HR.order = HR.order || [];
   HR.loaded = false;
   HR.fire = () => window.dispatchEvent(new Event("room-cutaway-updated"));
@@ -22,6 +23,7 @@
       .subscribeMessage((d) => {
         HR.rooms = d.rooms || {};
         HR.order = d.order || Object.keys(HR.rooms);
+        HR.settings = Object.assign({ weather: "", north: 12.6, quality: "medium", mode: "3d" }, d.settings || {});
         HR.loaded = true;
         HR.fire();
       }, { type: "ha_rooms/subscribe" })
@@ -132,8 +134,62 @@
       return `${defs}<g transform="translate(${t(x)} ${t(y)}) scale(${t(k)})">${art}</g>`;
     };
   HR.pickWeather = (h) => {
+    if (HR.settings && HR.settings.weather && h && h.states && h.states[HR.settings.weather]) return HR.settings.weather;
     const ids = Object.keys((h && h.states) || {}).filter((i) => i.startsWith("weather."));
     return ids.includes("weather.holt") ? "weather.holt" : ids.find((i) => !/hourly/.test(i)) || "weather.holt";
+  };
+
+  // ---------- 3D loader ----------
+  // The 3D engine is a separate file, fetched the first time a room needs it. Without WebGL (or if the file fails) rooms stay 2D.
+  HR.webgl = () => {
+    if (HR._gl == null) { try { const c = document.createElement("canvas"); HR._gl = !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { HR._gl = false; } }
+    return HR._gl;
+  };
+  HR.load3d = () => {
+    if (HR.three) return Promise.resolve(true);
+    if (HR._p3d) return HR._p3d;
+    HR._p3d = new Promise((res) => {
+      if (!HR.webgl()) return res(false);
+      let v = "";
+      try { const e = performance.getEntriesByType("resource").find((x) => /ha-rooms-card\.js/.test(x.name)); const m = e && /[?&]v=([0-9a-f]+)/.exec(e.name); if (m) v = "?v=" + m[1]; } catch (e) { /* no version */ }
+      const sc = document.createElement("script");
+      sc.src = "/ha_rooms_static/ha-rooms-3d.js" + v;
+      sc.onload = () => res(!!HR.three);
+      sc.onerror = () => res(false);
+      document.head.appendChild(sc);
+    });
+    return HR._p3d;
+  };
+  HR.use3d = (cfgMode) => {
+    const m = cfgMode || (HR.settings && HR.settings.mode) || "3d";
+    return m === "3d" && HR.webgl();
+  };
+
+  // Item icons for the 3D view: round tappable markers laid over the canvas where the light is.
+  HR.iconMarks3d = (r3, room, st, host) => {
+    let lay = host.querySelector(":scope > .icons3d");
+    if (!lay) { lay = document.createElement("div"); lay.className = "icons3d"; lay.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:hidden"; host.appendChild(lay); }
+    const W = Number(room.size[0]), D = Number(room.size[1]);
+    let html = "", n = 0;
+    (room.items || []).forEach((it, ix) => {
+      if (!it.icon || !it.entity || !HR.LIGHT_TYPES.includes(it.type) || it.type === "downlights" || it.type === "ceiling") return;
+      const pts = [], wp = (side, t, z) => ({ n: [t, 0, z], s: [t, D, z], w: [0, t, z], e: [W, t, z] }[side]);
+      if (it.type === "floor_lamp" && it.at) pts.push([it.at[0], it.at[1], Number(it.h || 1.55)]);
+      else if (it.type === "table_lamp" && it.at) pts.push([it.at[0], it.at[1], Number(it.at[2] || 0.75) + 0.42]);
+      else if (it.type === "pendant") (it.points || []).forEach((q) => pts.push([q[0], q[1], Number(it.drop || 1.6)]));
+      else if (it.at) pts.push([it.at[0], it.at[1], Number(it.at[2] || (it.type === "spot" ? 2 : 0)) + (it.type === "spot" ? 0 : 0.4)]);
+      else if (it.side && it.from != null && it.z) pts.push(wp(it.side, (Number(it.from) + Number(it.to)) / 2, (Number(it.z[0]) + Number(it.z[1])) / 2));
+      else if (Array.isArray(it.from) && Array.isArray(it.to)) pts.push([(it.from[0] + it.to[0]) / 2, (it.from[1] + it.to[1]) / 2, ((it.from[2] || 0) + (it.to[2] || 0)) / 2]);
+      const es = [it.entity].concat(Array.isArray(it.entities) ? it.entities : []).filter(Boolean);
+      const onE = es.find((x) => { const s = st(x); return s && s.state === "on"; }), on = !!onE;
+      const rgb = on ? HR.lightColor(st(onE)).c : [5, 7, 15], col = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+      const isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (Number(it.scale) > 0 ? Number(it.scale) : 1), px = 30 * isz;
+      pts.forEach((q) => {
+        const [x, y] = r3.project(q[0], q[1], q[2]);
+        html += `<div data-ix="${ix}" data-e="${esc(it.entity)}" data-es="${esc(es.join(","))}" data-n="${esc(it.name || it.entity)}" style="position:absolute;left:${(x - px / 2).toFixed(1)}px;top:${(y - px / 2).toFixed(1)}px;width:${px}px;height:${px}px;border-radius:50%;pointer-events:auto;cursor:pointer;background:${on ? col : "#05070f"};background:color-mix(in srgb, ${on ? col : "#05070f"} ${on ? 35 : 55}%, transparent);border:1px solid rgba(230,227,216,.6);box-sizing:border-box;touch-action:none"><svg viewBox="-20 -20 40 40" width="${px}" height="${px}" style="display:block;pointer-events:none">${HR.bulb(0, 0, 17, `i3${ix}x${n++}`, on, it.icon)}</svg></div>`;
+      });
+    });
+    lay.innerHTML = html;
   };
   HR.LIGHT_TYPES = ["glow", "panel", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
 
@@ -1181,7 +1237,7 @@
       this._onLib = () => { this._sig = null; this._render(); };
       window.addEventListener("room-cutaway-updated", this._onLib);
     }
-    disconnectedCallback() { window.removeEventListener("room-cutaway-updated", this._onLib); this._closeBlinds(); }
+    disconnectedCallback() { window.removeEventListener("room-cutaway-updated", this._onLib); this._closeBlinds(); this._drop3d(); }
     set hass(h) {
       this._hass = h;
       HR.ensure(h);
@@ -1193,6 +1249,7 @@
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
     _room() { return this._c && HR.getRooms()[this._c.room]; }
+    _is3d() { return HR.use3d(this._c && this._c.mode); }
     // The weather entity to use when the room doesn't name one: weather.holt, else the first plain (not hourly) forecast.
     _wxId(h) { return HR.pickWeather(h); }
     _entities(room) {
@@ -1201,6 +1258,7 @@
       (room.extra || []).forEach((e) => s.add(e));
       (room.items || []).forEach((i) => (Array.isArray(i.media) ? i.media : []).forEach((e) => e && s.add(e)));
       (room.openings || []).forEach((op) => { if (op.entity) s.add(op.entity); (op.blinds || []).forEach((bl) => bl.entity && s.add(bl.entity)); });
+      if (this._is3d()) { s.add("sun.sun"); s.add(this._wxId(this._hass)); }
       return [...s];
     }
     _st(e) { return e && this._hass ? this._hass.states[e] : null; }
@@ -1212,7 +1270,10 @@
         this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px;color:var(--secondary-text-color)">${waiting ? "Loading room…" : this._c && this._c.room ? "Room not found: " + esc(this._c.room) + ". Open Rooms in the sidebar to check it." : "Choose a room in the card editor."}</div></ha-card>`;
         return;
       }
-      const r = HR.renderRoom(room, { st: (e) => this._st(e), weather: this._c.weather_entity || this._wxId(this._hass) });
+      const want3d = this._is3d() && this._c3dFailed !== true;
+      if (want3d && !HR.three) { HR.load3d().then((ok) => { if (!ok) this._c3dFailed = true; this._sig = null; this._render(); }); }
+      const use3d = want3d && !!HR.three;
+      const r = use3d ? { svg: "", VW: 0, VH: 0, onCount: this._count3d(room), lights: this._lights3d(room) } : HR.renderRoom(room, { st: (e) => this._st(e), weather: this._c.weather_entity || this._wxId(this._hass) });
       const title = this._c.title != null && this._c.title !== "" ? this._c.title : room.name;
       const chips = (room.extra || []).filter((e) => this._st(e) && this._st(e).state !== "unavailable").map((e) => {
         const st = this._st(e), on = st.state === "on";
@@ -1233,8 +1294,80 @@
         .dot{width:8px;height:8px;border-radius:50%}
         .msg{font-size:12px;color:var(--secondary-text-color);text-align:center;min-height:16px;padding:0 0 6px}
       </style><ha-card>${this._c.hide_title ? "" : `<div class="hd"><span class="t">${esc(title)}</span><span class="c">${r.onCount} of ${r.lights.length} on</span></div>`}
-      <svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="msg" id="msg"></div>${chips ? `<div class="chips">${chips}</div>` : ""}</ha-card>`;
+      ${use3d ? `<div id="v3"></div>` : `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg>`}<div class="msg" id="msg"></div>${chips ? `<div class="chips">${chips}</div>` : ""}</ha-card>`;
+      if (use3d) this._mount3d(room); else this._drop3d();
       this._bind();
+    }
+
+    _lights3d(room) { return (room.items || []).filter((i) => HR.LIGHT_TYPES.includes(i.type) && i.entity); }
+    _count3d(room) { return this._lights3d(room).filter((i) => { const s = this._st(i.entity); return s && s.state === "on"; }).length; }
+    // The 3D view lives in its own element that survives re-draws of the card, so the canvas isn't rebuilt on every state change.
+    _mount3d(room) {
+      const slot = this.shadowRoot.getElementById("v3");
+      if (!slot) return;
+      if (!this._v3box) { this._v3box = document.createElement("div"); this._v3box.style.cssText = "position:relative;width:100%;touch-action:manipulation"; this._bind3d(this._v3box); }
+      slot.appendChild(this._v3box);
+      if (!this._r3) this._r3 = HR.three.create(this._v3box, {});
+      this._push3d(room);
+    }
+    _push3d(room) {
+      if (!this._r3) return;
+      const s = HR.settings || {};
+      this._r3.update({ room, st: (e) => this._st(e), states: this._hass ? this._hass.states : {}, settings: { north: s.north, weather: this._c.weather_entity || s.weather || "", quality: s.quality } });
+      this._v3box.style.height = this._r3.canvas.style.height || "";
+      this._r3.onFit = () => { this._v3box.style.height = this._r3.canvas.style.height || ""; HR.iconMarks3d(this._r3, this._room() || room, (e) => this._st(e), this._v3box); };
+      HR.iconMarks3d(this._r3, room, (e) => this._st(e), this._v3box);
+    }
+    _drop3d() { if (this._r3) { try { this._r3.dispose(); } catch (e) { /* gone */ } this._r3 = null; } if (this._v3box) { this._v3box.remove(); this._v3box = null; } }
+    _bind3d(box) {
+      let timer = null, held = false, down = null;
+      const cancel = () => { clearTimeout(timer); timer = null; };
+      box.addEventListener("pointerdown", (e) => {
+        const ic = e.target.closest && e.target.closest("[data-e]");
+        down = { x: e.clientX, y: e.clientY, hit: ic ? { kind: "item", entity: ic.dataset.e, es: ic.dataset.es ? ic.dataset.es.split(",") : null, name: ic.dataset.n } : this._r3 && this._r3.pick(e) }; held = false;
+        const h = down.hit;
+        timer = setTimeout(() => { held = true; timer = null; const ent = h && (h.entity || (h.kind === "blind" && this._blindEntity(h.opening))); if (ent) this._more(ent); }, 500);
+      });
+      box.addEventListener("pointermove", (e) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) cancel(); });
+      box.addEventListener("pointerleave", cancel); box.addEventListener("pointercancel", cancel);
+      box.addEventListener("contextmenu", (e) => e.preventDefault());
+      box.addEventListener("pointerup", (e) => {
+        const wasTimer = !!timer; cancel();
+        if (held || !wasTimer || !down) return;
+        const h = down.hit; down = null;
+        const msg = this.shadowRoot.getElementById("msg");
+        if (!h) return;
+        e.stopPropagation();
+        if (h.kind === "blind") return this._blinds(h.opening);
+        if (h.kind === "opening") {
+          const op = (this._room().openings || [])[h.opening];
+          if (op && (op.blinds || []).some((b) => b.entity)) return this._blinds(h.opening);
+          if (h.entity) this._more(h.entity);
+          return;
+        }
+        if (h.kind === "item" && h.entity) this._toggle(h.entity, h.es, h.name, msg);
+      });
+    }
+    _blindEntity(ix) { const op = (this._room().openings || [])[ix]; const b = op && (op.blinds || []).find((x) => x.entity); return b && b.entity; }
+    _toggle(ent, esList, nm0, msg) {
+      const st = this._st(ent);
+      if (!st || st.state === "unavailable") { if (msg) msg.textContent = (nm0 || ent) + " is unavailable"; return; }
+      if (esList && esList.length > 1) {
+        const all = esList, anyOn = all.some((e) => { const q = this._st(e); return q && q.state === "on"; });
+        this._hass.callService("homeassistant", anyOn ? "turn_off" : "turn_on", { entity_id: all });
+        if (msg) msg.textContent = (nm0 || ent) + (anyOn ? " off" : " on");
+        return;
+      }
+      const dom = ent.split(".")[0], nm = nm0 || st.attributes.friendly_name || ent;
+      if (dom === "cover") {
+        const moving = st.state === "opening" || st.state === "closing";
+        const isClosed = st.state === "closed" || st.attributes.current_position === 0;
+        this._hass.callService("cover", moving ? "stop_cover" : isClosed ? "open_cover" : "close_cover", { entity_id: ent });
+        if (msg) msg.textContent = nm + (moving ? " stopped" : isClosed ? " opening" : " closing");
+        return;
+      }
+      this._hass.callService(dom === "light" || dom === "switch" ? dom : "homeassistant", "toggle", { entity_id: ent });
+      if (msg) msg.textContent = nm + (st.state === "on" ? " off" : " on");
     }
     _bind() {
       const msg = this.shadowRoot.getElementById("msg");
