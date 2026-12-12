@@ -369,7 +369,7 @@
     if (room.outdoor) for (let gx = 0.5; gx < W; gx += 0.5) o += `<polyline points="${ps([[gx, 0], [gx, D]])}" fill="none" stroke="#888780" stroke-width=".4"/>`;
     // In the editor every item is wrapped with its index, so it can be picked up and moved in the preview.
     const iconAnchors = {};
-    const topZ = (it) => (it.type === "table" ? Number(it.h || 0.75) : it.type === "fridge" ? Number(it.h || 0.85) : it.type === "bed" ? 0.55 : it.type === "couch" || it.type === "lcouch" ? Number(it.seat || 0.42) : it.type === "car" ? 0.6 : it.type === "rug" ? 0 : it.z ? Math.max(...it.z) : 0.5);
+    const topZ = (it) => ((it.type === "table" || it.type === "ldesk") ? Number(it.h || 0.75) : it.type === "fridge" ? Number(it.h || 0.85) : it.type === "bed" ? 0.55 : it.type === "couch" || it.type === "lcouch" ? Number(it.seat || 0.42) : it.type === "car" ? 0.6 : it.type === "rug" ? 0 : it.z ? Math.max(...it.z) : 0.5);
     // Where an item sits on the screen: things are scaled about this point, and the editor puts its resize handle here.
     const anchorOf = (it) => {
       if (it.x && it.y) return P(Math.max(...it.x), Math.max(...it.y), topZ(it));
@@ -441,7 +441,7 @@
     };
     // A couch shaped like an L is two rectangles for ordering purposes.
     const footprints = (it) => {
-      if (it.type !== "lcouch" || !it.x || !it.y) return null;
+      if (it.type !== "lcouch" && it.type !== "ldesk" || !it.x || !it.y) return null;
       const cn = it.corner || "nw", x0 = Math.min(...it.x), x1 = Math.max(...it.x), y0 = Math.min(...it.y), y1 = Math.max(...it.y), Wd = x1 - x0, Hd = y1 - y0, d = Math.min(Number(it.arm || 0.9), Wd - 0.2, Hd - 0.2);
       const wx = cn[1] === "w", wy = cn[0] === "n", R = rotOf(it);
       const q = (a, b) => { const p = rpWith(R, wx ? x0 + a : x1 - a, wy ? y0 + b : y1 - b); return T(p[0], p[1]); };
@@ -913,6 +913,19 @@
             { s: () => box(X(bt, d), Y(Hd - at, Hd), [zs, 0.62], col), c: pt2([(bt + d) / 2, Hd - at / 2]) },
           ].map((p) => { const r = rp(p.c[0], p.c[1]); return { s: p.s, d: depth(r[0], r[1]) }; }).sort((a, b) => a.d - b.d);
           return prism(L(d), 0, zs, col) + pieces.map((p) => p.s()).join("");
+        }
+        case "ldesk": {
+          // L-shaped desk: one L-shaped top on legs, `arm` deep, turning in the chosen corner.
+          const col = it.color || "#BA7517", h = Number(it.h || 0.75), leg = shade(col, 0.7), cn = it.corner || "nw", d0 = Number(it.arm || 0.7);
+          const [x0, x1] = [Math.min(...it.x), Math.max(...it.x)], [y0, y1] = [Math.min(...it.y), Math.max(...it.y)];
+          const Wd = x1 - x0, Hd = y1 - y0, d = Math.min(d0, Wd - 0.2, Hd - 0.2), wx = cn[1] === "w", wy = cn[0] === "n", i = 0.06, l = 0.07;
+          const X = (a, b) => (wx ? [x0 + a, x0 + b] : [x1 - b, x1 - a]), Y = (a, b) => (wy ? [y0 + a, y0 + b] : [y1 - b, y1 - a]);
+          const pt2 = ([a, b]) => [wx ? x0 + a : x1 - a, wy ? y0 + b : y1 - b];
+          const legs = [[0, 0], [Wd, 0], [Wd, d], [d, d], [d, Hd], [0, Hd]].map(([cu, cv]) => {
+            const lu = cu === 0 ? i : cu - i - l, lv = cv === 0 ? i : cv - i - l;
+            return { x: X(lu, lu + l), y: Y(lv, lv + l), z: [0, h - 0.05], col: leg };
+          });
+          return parts(legs) + prism([[0, 0], [Wd, 0], [Wd, d], [d, d], [d, Hd], [0, Hd]].map(pt2), h - 0.05, h, col);
         }
         case "table": {
           const col = it.color || "#BA7517", h = Number(it.h || 0.75), leg = shade(col, 0.7);

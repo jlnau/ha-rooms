@@ -127,3 +127,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.37
 
 - Plan and Preview now resize the same thing. LED strips and wall lights are sized only by their two ends (drag an end in the plan, or the blue handle in the Preview, which moves the same ends); they no longer have a separate "scale" that could disagree with the plan. Any old scale saved on them is ignored.
+
+## 0.1.38
+
+- New furniture: **L-shaped desk** (one L-shaped top on legs). Set the desk depth, height and which corner it turns in; it drags, resizes (plan and Preview), rotates 90 and 45 degrees, and things can sit on top of it, just like the L couch.
