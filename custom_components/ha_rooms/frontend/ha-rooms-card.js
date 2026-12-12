@@ -314,6 +314,17 @@
         const np = edges.length - 1;
         const mv = Math.min(np, Math.max(1, Math.round(Number(op.moving) || 1))) - 1;
         inner += poly(quad(a, b, sill, head, 0.005), g, 'fill-opacity=".85" stroke="#5F5E5A" stroke-width=".8"');
+        if (day > 0.02 && !room.outdoor) {
+          // What you see outside by day: sky above, a bright hazy horizon, then garden below. Cloud greys it, the sun's height brightens it.
+          const mixc = (h1, h2, t) => { const A = parseInt(h1.slice(1), 16), B = parseInt(h2.slice(1), 16); return "#" + [16, 8, 0].map((sh) => Math.round(((A >> sh) & 255) * (1 - t) + ((B >> sh) & 255) * t).toString(16).padStart(2, "0")).join(""); };
+          const cl = 1 - wxk[0], zH = head - sill;
+          const sky = mixc("#8FC0EE", "#D5DCE4", Math.min(1, cl * 1.4)), haze = mixc("#E4F0FF", "#EDEFF1", cl), ground = mixc("#A9C79A", "#B4BFAE", cl * 0.8);
+          const vo = (0.55 + 0.4 * day).toFixed(2);
+          inner += poly(quad(a, b, sill, sill + zH * 0.42, 0.006), ground, `fill-opacity="${vo}"`);
+          inner += poly(quad(a, b, sill + zH * 0.42, sill + zH * 0.58, 0.006), haze, `fill-opacity="${vo}"`);
+          inner += poly(quad(a, b, sill + zH * 0.58, head, 0.006), sky, `fill-opacity="${vo}"`);
+          inner += poly(quad(a, b, sill, head, 0.007), "none", 'stroke="#5F5E5A" stroke-width=".8"');
+        }
         if (sliding && open) {
           const p0 = edges[mv], p1 = edges[mv + 1], pw = p1 - p0, dir = mv < np - 1 ? 1 : -1;
           inner += poly(quad(p0, p1, sill, head, 0.006), "#2C2C2A", 'fill-opacity=".45"');
@@ -778,6 +789,8 @@
           if (q.t < 0.03) return;
           // Skylight: a soft wash on the floor under the window, always present in daylight.
           const sky = day * wxk[0] * q.t;
+          // The glass itself shows the bright outdoors, so the room's darkness is lifted over it.
+          if (backSides.includes(side)) holes += `<polygon points="${ps([wp(t0, sl), wp(t1, sl), wp(t1, hd), wp(t0, hd)])}" fill="#000" opacity="${Math.min(0.9, 0.35 + sky * 0.65).toFixed(2)}"/>`;
           const m = wp((t0 + t1) / 2, 0);
           const R = 1.0 + 1.6 * wxk[0];
           pool(m[0] + n[0] * R * 0.7, m[1] + n[1] * R * 0.7, 0, R, Math.min(0.55, sky * 0.22), SKY, 0.1);

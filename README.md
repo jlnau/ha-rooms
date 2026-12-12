@@ -115,3 +115,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.34
 
 - A fully open blind now still hangs down about 5% of the opening, like a real roller blind.
+
+## 0.1.35
+
+- Windows and glass doors now show a bright view outside by day (sky, hazy horizon, garden), greyed by cloud and rain, and the room darkness is lifted over the glass so it no longer looks dull.
