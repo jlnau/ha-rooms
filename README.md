@@ -131,3 +131,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.38
 
 - New furniture: **L-shaped desk** (one L-shaped top on legs). Set the desk depth, height and which corner it turns in; it drags, resizes (plan and Preview), rotates 90 and 45 degrees, and things can sit on top of it, just like the L couch.
+
+## 0.1.39
+
+- In the Preview, lights fixed to a wall (wall lights, panels, LED strips on a wall) now slide along their wall and up and down it as you drag, so you can set their height by eye. Hold Shift while dragging anything in the Preview to move it straight up or down (lamps, spots, pendants, downlights, strips, wall items).

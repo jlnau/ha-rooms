@@ -275,7 +275,7 @@
           <div>
             <div class="card"><button class="pri addbtn" data-a="pick-open">＋ Add to the room</button></div>
             <div class="card"><h3>Floor plan (north at the top)</h3><div id="plan"></div>
-              <div class="hint">Drag things to move them. Drag the small square on furniture to resize it. Tap something to edit it.</div></div>
+              <div class="hint">Drag things to move them (in the Preview, wall lights also slide up and down their wall; hold Shift to move anything up or down). Drag the small square on furniture to resize it. Tap something to edit it.</div></div>
             <div class="card" id="props"></div>
           </div>
           <div>
@@ -417,7 +417,7 @@
       const el = this.shadowRoot.getElementById("prev");
       if (!el || !this._edit) return;
       let r;
-      try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e), edit: true }); this._unP = r.unP; } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
+      try { r = this.HR.renderRoom(this._edit.room, { st: (e) => this._st(e), edit: true }); this._unP = r.unP; this._zpx = r.zpx; } catch (err) { el.innerHTML = `<div class="err">${this.HR.esc(err.message)}</div>`; return; }
       el.innerHTML = `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="hint">${r.onCount} of ${r.lights.length} lights on right now</div>`;
       this._prevHandles(el, r);
     }
@@ -703,6 +703,24 @@
       const q = p.matrixTransform(svg.getScreenCTM().inverse());
       return this._unP(q.x, q.y, z);
     }
+    // The wall an item is fixed to, if any: a wall light, or a strip whose two ends lie on one wall.
+    _wallPlane(it, W, D) {
+      if (it.side && it.from != null && !Array.isArray(it.from) && it.z) return { n: { ax: "y", v: 0 }, s: { ax: "y", v: D }, w: { ax: "x", v: 0 }, e: { ax: "x", v: W } }[it.side] || null;
+      if (Array.isArray(it.from) && Array.isArray(it.to)) {
+        if (Math.abs(it.from[0] - it.to[0]) < 0.03 && (it.from[0] < 0.2 || it.from[0] > W - 0.2)) return { ax: "x", v: it.from[0] };
+        if (Math.abs(it.from[1] - it.to[1]) < 0.03 && (it.from[1] < 0.2 || it.from[1] > D - 0.2)) return { ax: "y", v: it.from[1] };
+      }
+      return null;
+    }
+    // Where the mouse is on a wall: [distance along the wall, height], by crossing the view ray with the wall's plane.
+    _wallHit(e, pl) {
+      const a = this._toRoomPrev(e, 0), b = this._toRoomPrev(e, 1);
+      if (!a || !b) return null;
+      const i = pl.ax === "x" ? 0 : 1, j = 1 - i, den = b[i] - a[i];
+      if (Math.abs(den) < 1e-6) return null;
+      const z = (pl.v - a[i]) / den;
+      return [a[j] + z * (b[j] - a[j]), z];
+    }
     _refZ(it) {
       if (it.x && it.y) return (it.type === "table" || it.type === "ldesk") ? Number(it.h || 0.75) : it.type === "fridge" ? Number(it.h || 0.85) : it.type === "bed" ? 0.55 : it.type === "couch" || it.type === "lcouch" ? Number(it.seat || 0.42) : it.type === "car" ? 0.6 : it.type === "rug" ? 0 : it.z ? Math.max(...it.z) : 0.5;
       if (it.points) return it.type === "pendant" ? Number(it.drop || 1.6) : it.h != null && it.h !== "" ? Number(it.h) : 2.6;
@@ -760,6 +778,9 @@
         const changedSel = this._sel !== i;
         this._sel = i; this._selPt = null;
         this._drag = { i, h: null, pi: null, start: p0, orig: clone(it0), moved: false, prevZ: z };
+        const rm0 = this._edit.room, pl = this._wallPlane(it0, Number(rm0.size[0]), Number(rm0.size[1])), pr = this._prevPt(e);
+        if (e.shiftKey && pr) this._drag.vert = pr[1];
+        else if (pl) { const h0 = this._wallHit(e, pl); if (h0) { this._drag.plane = pl; this._drag.s0 = h0; } }
         window.addEventListener("pointermove", this._move);
         window.addEventListener("pointerup", this._up);
         window.addEventListener("pointercancel", this._up);
@@ -783,9 +804,49 @@
       this._renderPlan();
       if (changedSel) this._renderProps();
     }
+    // Preview drags that go up and down as well: along a wall (t, height), or straight up and down with Shift.
+    _dragMove3d(e, d) {
+      const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]), H = Number(rm.height) || 2.7, o = d.orig, it = rm.items[d.i];
+      const q5 = (v) => Math.round(v * 20) / 20;
+      let dt = 0, dz = 0;
+      if (d.plane) {
+        const h = this._wallHit(e, d.plane);
+        if (!h) return;
+        dt = h[0] - d.s0[0]; dz = h[1] - d.s0[1];
+      } else {
+        const pr = this._prevPt(e);
+        if (!pr || !this._zpx) return;
+        dz = (d.vert - pr[1]) / this._zpx;
+      }
+      if (!d.moved && Math.hypot(dt, dz) < 0.04) return;
+      d.moved = true;
+      const lim = (a, b, lo, hi, v) => Math.max(lo - Math.min(a, b), Math.min(hi - Math.max(a, b), v));
+      if (o.side && !Array.isArray(o.from)) {
+        const len = o.side === "n" || o.side === "s" ? W : D;
+        const t = d.plane ? q5(lim(Number(o.from), Number(o.to), 0, len, dt)) : 0, zz = o.z ? q5(lim(Number(o.z[0]), Number(o.z[1]), 0, H, dz)) : 0;
+        it.from = r2(Number(o.from) + t); it.to = r2(Number(o.to) + t);
+        if (o.z) it.z = [r2(Number(o.z[0]) + zz), r2(Number(o.z[1]) + zz)];
+      } else if (Array.isArray(o.from) && Array.isArray(o.to)) {
+        const k = d.plane ? (d.plane.ax === "x" ? 1 : 0) : -1, z0 = Number(o.from[2] || 0), z1 = Number(o.to[2] || 0), zz = q5(lim(z0, z1, 0, H, dz));
+        const mv = (pt) => { const r = [pt[0], pt[1], r2(Number(pt[2] || 0) + zz)]; return r; };
+        it.from = mv(o.from); it.to = mv(o.to);
+        if (k >= 0) { const t = q5(lim(o.from[k], o.to[k], 0, k ? D : W, dt)); it.from[k] = r2(o.from[k] + t); it.to[k] = r2(o.to[k] + t); }
+      } else if (o.at) {
+        const z = clamp(q5(Number(o.at[2] || (o.type === "ceiling" ? 2.6 : 0)) + dz), 0, H);
+        it.at = [o.at[0], o.at[1], r2(z)];
+      } else if (o.points) {
+        if (o.type === "pendant") it.drop = r2(clamp(q5(Number(o.drop || 1.6) + dz), 0.2, H));
+        else it.h = r2(clamp(q5((o.h != null && o.h !== "" ? Number(o.h) : H - 0.02) + dz), 0, H));
+      } else if (o.z) {
+        const zz = q5(lim(Number(o.z[0]), Number(o.z[1]), 0, H, dz));
+        it.z = [r2(Number(o.z[0]) + zz), r2(Number(o.z[1]) + zz)];
+      } else return;
+      this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+    }
     _dragMove(e) {
       const d = this._drag;
       if (!d) return;
+      if (d.plane || d.vert != null) return this._dragMove3d(e, d);
       const p = this._toRoom(e);
       if (!p) return;
       const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]);

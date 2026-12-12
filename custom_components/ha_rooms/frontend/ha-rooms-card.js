@@ -1133,7 +1133,7 @@
     const unP = (sx, sy, z) => { const a = P(0, 0, z), bx = P(1, 0, z), by = P(0, 1, z), m11 = bx[0] - a[0], m12 = by[0] - a[0], m21 = bx[1] - a[1], m22 = by[1] - a[1], det = m11 * m22 - m12 * m21 || 1e-9, dx = sx - a[0], dy = sy - a[1]; return [(dx * m22 - m12 * dy) / det, (m11 * dy - m21 * dx) / det]; };
     const anchors = {};
     items.forEach((it) => { const a = anchorOf(it); if (a) anchors[it._i] = [a[0], a[1]]; });
-    return { svg: o, VW, VH, lights, onCount, unP, anchors, iconAnchors };
+    return { svg: o, VW, VH, lights, onCount, unP, anchors, iconAnchors, zpx: P(0, 0, 0)[1] - P(0, 0, 1)[1] };
   };
 
   // ---------- Card ----------
