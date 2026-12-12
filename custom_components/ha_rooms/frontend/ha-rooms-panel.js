@@ -456,7 +456,9 @@
           <label class="f">Width, west to east (m)<input type="number" step="0.05" min="0.5" data-room="size.0" value="${rm.size[0]}"></label>
           <label class="f">Depth, north to south (m)<input type="number" step="0.05" min="0.5" data-room="size.1" value="${rm.size[1]}"></label>
           <label class="f">Ceiling height (m)<input type="number" step="0.05" min="1.5" data-room="height" value="${rm.height || 2.7}"></label>
-          <label class="f">Viewing angle<select data-room="view">${Object.entries(this.HR.VIEWS).map(([k, v]) => `<option value="${k}" ${rm.view === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+          <label class="f">Direction (corner at the back)<select data-room="view">${Object.entries(this.HR.VIEWS).map(([k, v]) => `<option value="${k}" ${rm.view === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+          <label class="f">Turn<select data-room="az">${[[15, "Turn right 30° (nearly straight on)"], [25, "Turn right 20°"], [35, "Turn right 10°"], [45, "Corner view (no turn)"], [55, "Turn left 10°"], [65, "Turn left 20°"], [75, "Turn left 30° (nearly straight on)"]].map(([k, v]) => `<option value="${k}" ${Number(rm.az == null ? 45 : rm.az) === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+          <label class="f">Camera height<select data-room="elev">${[[15, "Very low (15°)"], [20, "Low (20°)"], [28, "Standard (28°)"], [35, "Classic isometric (35°)"], [45, "High (45°)"], [60, "Nearly top-down (60°)"]].map(([k, v]) => `<option value="${k}" ${Number(rm.elev == null ? 28 : rm.elev) === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
           ${areas.length ? `<label class="f">Area<select data-room="area"><option value="">None</option>${areas.map((a) => `<option value="${a.area_id}" ${rm.area === a.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}
           <label class="f">Floor colour<input type="color" data-room="floor" value="${rm.floor || "#D3C3A5"}"></label>
           <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-room="outdoor" ${rm.outdoor ? "checked" : ""}>Outdoor area</label>
@@ -1147,6 +1149,9 @@
         return this._renderEditor();
       } else if (r === "height") {
         rm.height = Number(t.value) || 2.7;
+      } else if (r === "az" || r === "elev") {
+        const v = Number(t.value), def = r === "az" ? 45 : 28;
+        if (!v || v === def) delete rm[r]; else rm[r] = v;
       } else if (r === "area") {
         if (t.value) rm.area = t.value; else delete rm.area;
       } else {

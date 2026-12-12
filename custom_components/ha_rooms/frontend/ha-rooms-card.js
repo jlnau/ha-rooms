@@ -152,13 +152,18 @@
     const T = { nw: (x, y) => [x, y], ne: (x, y) => [y, W - x], se: (x, y) => [W - x, D - y], sw: (x, y) => [D - y, x] }[view];
     const U = view === "ne" || view === "sw" ? D : W, V = view === "ne" || view === "sw" ? W : D;
     const VW = 300, pad = 8;
-    const s = (VW - 2 * pad) / ((U + V) * 0.866);
-    const ox = pad + V * 0.866 * s, oy = pad + 6 + H * s;
-    const VH = Math.ceil(oy + (U + V) * 0.5 * s + pad);
-    const P = (x, y, z) => { const [u, v] = T(x, y); return [ox + (u - v) * 0.866 * s, oy + (u + v) * 0.5 * s - (z || 0) * s]; };
+    // Camera: elevation (how high we look from, 10-75 degrees; 28 default) and turn (how far round from the corner view; 45 = straight at the corner, lower/higher turns the room either way).
+    const _n = (v, d) => (v === undefined || v === null || v === "" || !isFinite(Number(v)) ? d : Number(v));
+    const EL = Math.min(75, Math.max(10, _n(ctx.elev, _n(room.elev, 28)))) * Math.PI / 180, AZ = Math.min(80, Math.max(10, _n(ctx.az, _n(room.az, 45)))) * Math.PI / 180;
+    const K = 1.2247, YF = K * Math.sin(EL), ZF = K * Math.cos(EL), sA = Math.sin(AZ), cA = Math.cos(AZ);
+    const wid = (U * sA + V * cA) * K;
+    const s = (VW - 2 * pad) / wid;
+    const ox = pad + V * cA * K * s, oy = pad + 6 + H * ZF * s;
+    const VH = Math.ceil(oy + (U * cA + V * sA) * YF * s + pad);
+    const P = (x, y, z) => { const [u, v] = T(x, y); return [ox + (u * sA - v * cA) * K * s, oy + (u * cA + v * sA) * YF * s - (z || 0) * ZF * s]; };
     const ps = (pts) => pts.map((p) => P(p[0], p[1], p[2] || 0).map((n) => n.toFixed(1)).join(",")).join(" ");
     const poly = (pts, fill, extra = "") => `<polygon points="${ps(pts)}" fill="${fill}" ${extra}/>`;
-    const depth = (x, y) => { const [u, v] = T(x, y); return u + v; };
+    const depth = (x, y) => { const [u, v] = T(x, y); return u * cA + v * sA; };
     const backSides = { nw: ["n", "w"], ne: ["e", "n"], se: ["s", "e"], sw: ["w", "s"] }[view];
     const sideLen = (side) => (side === "n" || side === "s" ? W : D);
     const sidePt = (side, t, z) => ({ n: [t, 0, z], s: [t, D, z], w: [0, t, z], e: [W, t, z] }[side]);
@@ -552,7 +557,7 @@
       holes += `<polygon points="${ps(pts)}" fill="#000" opacity="${k.toFixed(2)}" filter="url(#${gid}f)"/>`;
       glows += `<polygon points="${ps(pts)}" fill="${col}" opacity="${Math.min(1, k * glow * gm).toFixed(2)}" filter="url(#${gid}f)">${curPal ? cyc("fill") : ""}</polygon>`;
     };
-    const roomMid = P(W / 2, D / 2, H * 0.45), roomW = (U + V) * 0.866 * s, roomH = H * s + (U + V) * 0.5 * s;
+    const roomMid = P(W / 2, D / 2, H * 0.45), roomW = wid * s, roomH = H * ZF * s + (U * cA + V * sA) * YF * s;
     // Any light that shines into the room can be given a "lit" rectangle [x0, y0, x1, y1]: it then brightens just that part of the room.
     const litRect = (it) => {
       const L = it.lit;

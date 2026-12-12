@@ -139,3 +139,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.40
 
 - New furniture: **Monitor**. Pick the screen size from a drop-down (15" to 75", including 24, 27, 28, 32, 43) and it is drawn to true scale; choose the shape (16:9, 16:10, 21:9, 32:9, 4:3) and landscape or portrait. It turns in 45 degree steps (Rotate 90 / 45 buttons or the "Turned" field), tilts back or forward vertically (the "Tilt" field), sits on desks and tables, and its size can also be changed by dragging the handle in the plan or the Preview (snaps to the standard sizes).
+
+## 0.1.41
+
+- **Camera angle per room.** In the room editor, "Direction" picks which corner is at the back, "Turn" swings the view up to 30 degrees either way from the corner view (so you are not looking straight into the corner), and "Camera height" sets how high you look from (15 to 60 degrees). Every room now defaults to a 28 degree camera height (it was 35); choose "Classic isometric (35°)" to get the old look back. Dragging, resizing and tooltips in the Preview work at any angle.
