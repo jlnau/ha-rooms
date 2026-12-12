@@ -487,7 +487,7 @@
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${fieldHtml}
         </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
-        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
+        <div class="acts"><button data-a="desel">Done</button>${it.x || it.side || (Array.isArray(it.from) && it.to) ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x || (Array.isArray(it.from) && it.to) ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
       this._wireIconPicker(el, it);
       if (String(it.icon || "").startsWith("mdi:")) this._loadIconPicker();
     }
@@ -631,6 +631,8 @@
         } else if (it.from && it.to) {
           g += `<g data-i="${i}"><line x1="${it.from[0]}" y1="${it.from[1]}" x2="${it.to[0]}" y2="${it.to[1]}" stroke="transparent" stroke-width=".3"/><line x1="${it.from[0]}" y1="${it.from[1]}" x2="${it.to[0]}" y2="${it.to[1]}" stroke="${sel ? selCol : lit ? "#EF9F27" : "#888780"}" stroke-width=".06" stroke-linecap="round"/></g>`;
           if (sel) g += `<text x="${(it.from[0] + it.to[0]) / 2}" y="${(it.from[1] + it.to[1]) / 2 + 0.2}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>`;
+          // Drag either end to turn the strip to any angle or change its length.
+          if (sel && Array.isArray(it.from)) g += [["sfrom", it.from], ["sto", it.to]].map(([h, q]) => `<circle data-i="${i}" data-h="${h}" cx="${q[0]}" cy="${q[1]}" r=".1" fill="#fff" stroke="${selCol}" stroke-width=".04" style="cursor:crosshair"><title>Drag to turn or lengthen</title></circle>`).join("");
         } else if (it.at) {
           const isPlant = it.type === "plant";
           g += `<g data-i="${i}"><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".25" fill="transparent"/><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".16" fill="${isPlant ? "#97C459" : lightFill}" stroke="${stroke}" stroke-width="${sw}"/><title>${label}</title>
@@ -765,6 +767,12 @@
       if (!d.moved && Math.hypot(dx, dy) < 0.04) return;
       d.moved = true;
       const o = d.orig, it = rm.items[d.i];
+      if ((d.h === "sfrom" || d.h === "sto") && Array.isArray(o.from)) {
+        const key = d.h === "sfrom" ? "from" : "to", prev = o[key];
+        it[key] = [r2(clamp(snap(p[0]), 0, W)), r2(clamp(snap(p[1]), 0, D))].concat(prev.length > 2 ? [prev[2]] : []);
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
       if (d.h === "scale" || d.h === "iconscale") {
         const cc = this._planCentre(o);
         if (!cc) return;
@@ -1078,6 +1086,11 @@
         if (it.corner) it.corner = { nw: "ne", ne: "se", se: "sw", sw: "nw" }[it.corner];
         if (it.head) it.head = cw[it.head];
         if (it.front) it.front = cw[it.front];
+      } else if (Array.isArray(it.from) && Array.isArray(it.to)) {
+        // A free strip turns about its middle.
+        const a = ((deg || 90) * Math.PI) / 180, cx = (it.from[0] + it.to[0]) / 2, cy = (it.from[1] + it.to[1]) / 2;
+        const turn = (q) => { const dx = q[0] - cx, dy = q[1] - cy; return [r2(clamp(cx + dx * Math.cos(a) - dy * Math.sin(a), 0, W)), r2(clamp(cy + dx * Math.sin(a) + dy * Math.cos(a), 0, D))].concat(q.length > 2 ? [q[2]] : []); };
+        it.from = turn(it.from); it.to = turn(it.to);
       } else if (it.side && it.from != null) {
         const side = cw[it.side];
         const len = side === "n" || side === "s" ? W : D;

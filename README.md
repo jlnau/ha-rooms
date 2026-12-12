@@ -119,3 +119,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.1.35
 
 - Windows and glass doors now show a bright view outside by day (sky, hazy horizon, garden), greyed by cloud and rain, and the room darkness is lifted over the glass so it no longer looks dull.
+
+## 0.1.36
+
+- LED strips (and other free lights drawn as a line) can now be rotated: "Rotate 90°" and "45°" buttons turn them about their middle, and in the plan each end has a handle you can drag to turn the strip to any angle or change its length.
