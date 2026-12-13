@@ -504,7 +504,7 @@
       const box = this._v3box.getBoundingClientRect();
       ov.setAttribute("viewBox", `0 0 ${box.width.toFixed(0)} ${box.height.toFixed(0)}`);
       ov.style.cssText = `position:absolute;left:0;top:0;width:${box.width}px;height:${box.height}px;pointer-events:none`;
-      if (!it) { ov.innerHTML = ""; return; }
+      if (!it || this._litMode) { ov.innerHTML = ""; return; }
       const z = this._refZ(it), P = (x, y, zz) => this._r3.project(x, y, zz);
       let a = null;
       if (it.x && it.y) a = P(Math.max(...it.x), Math.max(...it.y), 0);
@@ -929,6 +929,8 @@
     }
     _down(e) {
       if (this._mode !== "edit") return;
+      // While choosing the area a light brightens, nothing else can be picked up or dragged until that is finished.
+      if (this._litMode && this._sel != null) { const ps = this.shadowRoot.getElementById("plansvg"); if (!(ps && ps.contains(e.target))) { if (!(e.target.closest && e.target.closest("button,select,input,textarea,label"))) e.preventDefault(); return; } }
       if (this._litMode && this._sel != null && this.shadowRoot.getElementById("plansvg") && this.shadowRoot.getElementById("plansvg").contains(e.target)) {
         const p0 = this._toRoom(e);
         if (!p0) return;
@@ -1239,7 +1241,7 @@
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
         case "rot45": return this._rotate(this._sel, 45);
-        case "litpick": this._litMode = !this._litMode; this._renderPlan(); return this._renderProps();
+        case "litpick": this._litMode = !this._litMode; this._renderPlan(); try { if (this._r3 && this._v3box) this._handles3d(); } catch (_) {} return this._renderProps();
         case "addmedia": { const it = rm.items[this._sel]; it.media = (it.media || []).concat([""]); this._dirty = true; return this._renderProps(); }
         case "delmedia": { const it = rm.items[this._sel]; it.media.splice(Number(b.dataset.k), 1); if (!it.media.length) delete it.media; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
         case "addbulb": { const it = rm.items[this._sel]; it.entities = (it.entities || []).concat([""]); this._dirty = true; return this._renderProps(); }

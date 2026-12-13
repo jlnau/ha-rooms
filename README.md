@@ -257,3 +257,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.15
 - LED strips glow as one continuous light along their whole length. The strip's light was turned 90 degrees (a short patch across the strip instead of a long line along it); that is fixed, and each strip now uses a single long light.
+
+### 0.4.16
+- While you are choosing the area a light brightens ("Select area on plan"), nothing else in the editor can be picked up or dragged (furniture, lights, handles in the plan or the preview) until you finish or cancel.
