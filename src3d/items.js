@@ -200,11 +200,51 @@ const BUILD = {
     g.add(pbox(X(Wd - at, Wd), Y(bt, d), [0.06, 0.62], body, 0.06)); g.add(pbox(X(bt, d), Y(Hd - at, Hd), [0.06, 0.62], body, 0.06));
     return { obj: g };
   },
+  // A table. With glass:true it is a glass top on a chunky timber base (crossed beams under the top, four legs), colour = timber.
   table(it) {
     const col = it.color || "#BA7517", h = num(it.h, 0.75), g = new THREE.Group();
-    const [x0, x1] = ext(it.x), [y0, y1] = ext(it.y), i = 0.08, l = 0.07, leg = std(shadeHex(col, 0.7), { roughness: 0.7 });
+    const [x0, x1] = ext(it.x), [y0, y1] = ext(it.y);
+    if (it.glass) {
+      const wood = std(it.base || "#a47a4a", { roughness: 0.6 }), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, W = x1 - x0, D = y1 - y0, t = num(it.glass_t, 0.012);
+      const gm = new THREE.MeshPhysicalMaterial({ color: it.color || "#cfe6e0", roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+      const top = pbox([x0, x1], [y0, y1], [h - t, h], gm, 0.006); top.castShadow = false; top.renderOrder = 2; g.add(top);
+      // crossed beams under the glass, running corner to corner
+      const L = Math.hypot(W, D) * 0.78, ang = Math.atan2(D, W), bz = h - t - 0.06;
+      [ang, -ang].forEach((a) => { const b = shadow(new THREE.Mesh(new RoundedBoxGeometry(L, 0.09, 0.1, 2, 0.015), wood)); b.position.set(cx, bz - 0.045, cy); b.rotation.y = -a; g.add(b); });
+      // legs: stout, angled in from the beam ends down to the floor
+      const ins = 0.14;
+      [[x0 + ins, y0 + ins, -1, -1], [x1 - ins, y0 + ins, 1, -1], [x0 + ins, y1 - ins, -1, 1], [x1 - ins, y1 - ins, 1, 1]].forEach(([lx, ly, sx, sy]) => {
+        const len = bz - 0.0, lg = shadow(new THREE.Mesh(new RoundedBoxGeometry(0.09, len, 0.09, 2, 0.012), wood));
+        lg.position.set(lx + sx * 0.04, len / 2, ly + sy * 0.04); lg.rotation.z = sx * 0.05; lg.rotation.x = -sy * 0.05; g.add(lg);
+      });
+      return { obj: g };
+    }
+    const i = 0.08, l = 0.07, leg = std(shadeHex(col, 0.7), { roughness: 0.7 });
     [[x0 + i, y0 + i], [x1 - i - l, y0 + i], [x0 + i, y1 - i - l], [x1 - i - l, y1 - i - l]].forEach(([a, b]) => g.add(pbox([a, a + l], [b, b + l], [0, h - 0.05], leg, 0.01)));
     g.add(pbox([x0, x1], [y0, y1], [h - 0.05, h], std(col, { roughness: 0.55 }), 0.012));
+    return { obj: g };
+  },
+  // A dining chair: black leather seat and tall two-tier back on tapered timber legs. at = [x, y] of the seat centre, facing = the way the sitter looks (n/e/s/w), yaw = extra degrees.
+  chair(it) {
+    const [x, y] = it.at, g = new THREE.Group(); g.position.set(x, 0, y);
+    g.rotation.y = ({ s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0) - (num(it.yaw, 0) * Math.PI) / 180;
+    const k = num(it.scale, 1); g.scale.setScalar(k);
+    const lea = std(it.color || "#23262b", { roughness: 0.34, metalness: 0.02 }), wood = std(it.leg || "#b8864f", { roughness: 0.7 });
+    const sw = 0.46, sd = 0.46, sz = 0.47;
+    // legs (tapered, square); back legs rake slightly
+    [[-0.19, 0.19, 0], [0.19, 0.19, 0], [-0.19, -0.19, 0.07], [0.19, -0.19, 0.07]].forEach(([lx, lz, rake]) => {
+      const m = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.019, 0.38, 4), wood)); m.rotation.y = Math.PI / 4;
+      m.position.set(lx, 0.19, lz - rake * 0.3); m.rotation.x = -rake * 0.8; g.add(m);
+    });
+    // seat: padded block, wrapped in leather down to the top of the legs
+    g.add(pbox([-sw / 2, sw / 2], [-sd / 2, sd / 2], [0.37, sz], lea, 0.035));
+    g.add(pbox([-sw / 2 + 0.01, sw / 2 - 0.01], [-sd / 2 + 0.01, sd / 2 - 0.01], [sz - 0.012, sz + 0.012], lea, 0.03));
+    // back: lower panel plus a separate head panel, leaning back
+    const back = new THREE.Group(); back.position.set(0, sz, -sd / 2 + 0.04); back.rotation.x = -0.15;
+    const lo = shadow(new THREE.Mesh(new RoundedBoxGeometry(0.43, 0.4, 0.065, 3, 0.025), lea)); lo.position.set(0, 0.2, 0); back.add(lo);
+    const hd = shadow(new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.2, 0.085, 3, 0.03), lea)); hd.position.set(0, 0.5, 0.004); back.add(hd);
+    const gap = shadow(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.012, 0.07), std("#0b0c0d", { roughness: 0.8 }))); gap.position.set(0, 0.405, 0); back.add(gap);
+    g.add(back);
     return { obj: g };
   },
   ldesk(it) {

@@ -229,3 +229,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 - Fixed room cards sometimes staying blank until the page was refreshed. Home Assistant detaches and re-attaches cards when views or layouts change; the 3D view is torn down on detach and was never drawn again. Cards now redraw when re-attached.
 - If WebGL refuses a canvas (too many open, or the context is lost) the card retries, then falls back to the 2D drawing instead of staying empty. A lost WebGL context is redrawn when the browser hands it back.
 - A failed fetch of the 3D file, or of the room list while Home Assistant is still starting, is retried instead of giving up for the whole session.
+
+### 0.4.7
+- Table: `glass: true` gives a glass top on a chunky crossed timber base (`color` = glass tint, `base` = timber).
+- New `chair` item: black leather dining chair with a tall two-tier back on tapered timber legs (`at`, `facing` n/e/s/w, `yaw`, `color`, `leg`). In the editor under Furniture.
