@@ -202,7 +202,7 @@ export function createRoom3D(container, opts = {}) {
       let avg = 0; const N = 6; for (let i = 0; i < N; i++) avg += transAt(rec, (i + 0.5) / N); avg /= N;
       const opening = rec.op.kind === "screen" ? 0.8 : 1, area = rec.L * Math.max(0.2, rec.head - rec.sill);
       glassOpen += area * avg;
-      al.color.copy(skyCol); al.intensity = r.outdoor ? 0 : 9 * day * wxk[0] * avg * opening;
+      al.color.copy(skyCol); al.intensity = r.outdoor ? 0 : 9 * day * wxk[0] * avg * opening * (rec.isBack ? 1 : 0.55);
     });
     const open = clamp((glassOpen * 5) / Math.max(1, W * D), 0, 1);
     const night = 1 - smooth(-6, 4, el);

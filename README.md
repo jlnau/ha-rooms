@@ -216,3 +216,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ## 0.4.3
 
 - Plants (and library models) no longer flash their placeholder (leaf balls / faint box) when the room redraws: once a model file has loaded it is reused instantly, the plant model starts loading as soon as the card loads, and the stand-in is only drawn if the file can't be loaded at all.
+
+## 0.4.4
+
+- Daylight now comes in through windows and doors on the near walls (the ones the camera looks over, drawn only as a low edge). Before, only openings on the two back walls let any sky light in, so a room whose back-wall blinds were closed stayed dark even with a near-wall door wide open.

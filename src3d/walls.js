@@ -85,7 +85,13 @@ export function buildShell(room, B) {
     const edges = op.panels ? Array.from({ length: n + 1 }, (_, i) => a + (L * i) / n) : sliding ? [a, a + L * (op.split || 0.5), b] : [a, b];
     const np = edges.length - 1, mv = Math.min(np, Math.max(1, Math.round(num(op.moving, 1)))) - 1;
     rec.edges = edges; rec.mv = mv; rec.panels = [];
-    if (!isBack) { return; } // nothing to see on a near wall
+    // sky light through the glass: a soft panel facing into the room, dimmed by the blinds (the engine reads their states). Near walls get it too, even though nothing is drawn there.
+    const skyLight = () => {
+      const al = new THREE.RectAreaLight(0xdbe8ff, 0, Math.max(0.2, L), Math.max(0.2, head - sill)), ipv = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side];
+      al.position.copy(wallPtVec(room, side, (a + b) / 2, (sill + head) / 2, 0.05)); al.lookAt(al.position.clone().add(new THREE.Vector3(ipv[0], 0, ipv[1])));
+      group.add(al); windowLights.push({ al, rec });
+    };
+    if (!isBack) { if (rec.glass) skyLight(); return; } // nothing to see on a near wall
     if (op.kind === "door" || op.kind === "pocket") {
       const hh = head - sill, sl = sideLen(room, side), hingeStart = op.hinge === "start" ? true : op.hinge === "end" ? false : a <= sl - b;
       const T = side === "n" || side === "s" ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0);
@@ -126,10 +132,7 @@ export function buildShell(room, B) {
     };
     rec.slideBy(false);
     // a window left open on a hinge just shows a gap along the sill
-    // sky light through the glass
-    const al = new THREE.RectAreaLight(0xdbe8ff, 0, Math.max(0.2, L), Math.max(0.2, head - sill)), ipv = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side];
-    al.position.copy(wallPtVec(room, side, (a + b) / 2, (sill + head) / 2, 0.05)); al.lookAt(al.position.clone().add(new THREE.Vector3(ipv[0], 0, ipv[1])));
-    group.add(al); windowLights.push({ al, rec });
+    skyLight();
     // blinds in front of the glass
     (op.blinds || []).map((bl, i) => ({ bl, layer: Number(bl.layer) || i + 1 })).sort((x, y) => x.layer - y.layer).forEach(({ bl, layer }) => {
       const f0 = clamp(Number(bl.from) || 0, 0, 1), f1 = clamp(bl.to == null ? 1 : Number(bl.to), 0, 1);
