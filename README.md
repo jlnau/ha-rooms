@@ -176,3 +176,9 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 
 - A wall light (backlight or panel) can sit on any wall, not only the room's outer ones: the room's four walls and every face of a cupboard, bench, fridge, step or nib wall (a Box item). In the editor use "Fitted to", or just drag it in the preview or the floor plan and it snaps to the wall under the pointer.
 - Stored as `pl` (where that wall's surface is) next to the usual `side`, `from`, `to` and `z`; lights without `pl` work as before.
+
+## 0.3.2 – light icons: right place, movable, own size
+
+- Icons on wall lights fitted to a nib wall or cupboard face now sit on that wall (they used to jump to the room's outer wall and could end up in a corner of the view).
+- The icon of a light can be moved away from the light (`iconAt`): select the light, then drag its icon in the preview (Shift for up and down) or the orange dot on the floor plan. A dashed line joins the icon to its light in the preview, on the plan and on the dashboard card.
+- The icon's size is its own (`iconSize`), with a handle in the preview and on the plan; the light's size no longer changes it on wall lights and strips.

@@ -53,6 +53,7 @@
   const monWPerInch = (it) => { const [aw, ah] = ({ "16:9": [16, 9], "21:9": [21, 9], "32:9": [32, 9], "16:10": [16, 10], "4:3": [4, 3] }[it.aspect] || [16, 9]); return ((it.orient === "portrait" ? ah : aw) / Math.hypot(aw, ah)) * 0.0254; };
   const SITS = ["monitor", "table_lamp", "tetris", "tree", "plant", "fountain"];
 
+  const isLightIt = (it) => LIGHT_KEYS.includes(it.type) && it.type !== "downlights" && it.type !== "ceiling";
   const getPath = (o, p) => p.split(".").reduce((a, k) => (a == null ? a : a[k]), o);
   const setPath = (o, p, v) => {
     const ks = p.split(".");
@@ -365,7 +366,7 @@
       let idx = t.dataset.ix != null ? t.dataset.ix : t.dataset.i != null ? t.dataset.i : this._sel, text = "";
       const it = this._edit.room.items[Number(idx)];
       if (t.dataset.ph) text = { se: "Drag to resize", len: "Drag to resize", msize: "Drag to change the screen size", scale: "Drag to resize", size: "Drag to resize", icon: "Drag to resize the icon" }[t.dataset.ph] || "";
-      if (t.dataset.h) text = t.dataset.h === "iconscale" ? "Drag to resize the icon" : "Drag to resize";
+      if (t.dataset.h) text = t.dataset.h === "iconscale" ? "Drag to resize the icon" : t.dataset.h === "iconmove" ? "Drag to move the icon" : "Drag to resize";
       if (!text && it) { const cat = CATALOGUE[it.type] || { label: it.type }; text = `${cat.label}${it.name && it.name !== cat.label ? `: ${this.HR.esc(it.name)}` : ""}${it.entity ? `<small>${this.HR.esc(it.entity)}</small>` : ""}`; }
       if (!text) return this._tipHide();
       let tip = this.shadowRoot.getElementById("tip");
@@ -506,6 +507,7 @@
       else if (it.type === "monitor") h = dot("msize", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
       else if (it.from || it.side) h = dot("len", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
       else h = dot("scale", a[0] + 36 * (Number(it.scale) > 0 ? Number(it.scale) : 1), a[1], a[0], a[1], "#03a9f4");
+      if (it.icon && it.icon !== "none" && isLightIt(it)) { const ipos = this._iconPos(it), q = P(ipos[0], ipos[1], ipos[2]), is = Number(it.iconSize) > 0 ? Number(it.iconSize) : 1; h += dot("icon", q[0] + 15 * is + 10, q[1], q[0], q[1], "#EF9F27"); }
       ov.innerHTML = h;
     }
     // ---------- Settings (one set for every room) ----------
@@ -628,6 +630,9 @@
           ${L ? `<div class="fields">${["From west wall", "From north wall", "To west wall", "To north wall"].map((n, i) => `<label class="f">${n} (m)<input type="number" step="0.05" data-lit="${i}" value="${L[i]}"></label>`).join("")}</div>` : ""}
           <div class="acts"><button data-a="litpick" class="${mode ? "pri" : ""}">${mode ? "Cancel selecting" : L ? "Select a different area" : "Select area on plan"}</button>${L ? `<button data-a="litclear">Whole room</button>` : ""}</div>`;
       }
+      const iconHtml = hasIconMarker ? `<div class="lbl">Icon on the light</div><div class="hint">${it.iconAt ? "The icon is away from the light, joined by a dashed line." : "The icon sits on the light."} Select the light, then drag its icon in the preview or the orange dot on the floor plan (Shift moves it up and down). Its size is separate from the light's.</div>
+        ${it.iconAt ? `<div class="fields">${["From west wall (m)", "From north wall (m)", "Height (m)"].map((n, k) => `<label class="f">${n}<input type="number" step="0.05" data-item="iconAt.${k}" value="${it.iconAt[k] != null ? it.iconAt[k] : ""}"></label>`).join("")}</div>` : ""}
+        <div class="acts">${it.iconAt ? `<button data-a="iconreset">Put the icon back on the light</button>` : `<button data-a="icondetach">Move the icon away from the light</button>`}</div>` : "";
       el.innerHTML = `<h3>${esc(cat.label)}</h3>
         <div class="fields">
           <label class="f wide">Name<input data-item="name" value="${esc(it.name || "")}" placeholder="${esc(cat.label)}"></label>
@@ -636,7 +641,7 @@
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${it.side && it.z && !Array.isArray(it.from) ? (() => { const tgs = this._wallTargets(rm, 0.2), cur = tgs.findIndex((x) => x.side === it.side && (x.pl == null ? it.pl == null : it.pl != null && Math.abs(x.pl - Number(it.pl)) < 0.005)); return `<label class="f wide">Fitted to<select data-fit>${tgs.map((x, k) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label><div class="hint wide">Drag it in the preview and it snaps to any wall, including the faces of cupboards and nib walls.</div>`; })() : ""}
           ${fieldHtml}
-        </div>${(() => { if (it.type !== "model") return ""; if (!this._models) { this._loadModels(); return ""; } const info = this._models.find((m) => m.id === it.model), mats = ((info && info.mats) || []).filter((m) => m.name && m.name !== "_defaultMat"); if (!mats.length) return `<div class="hint">This model has its own painted textures, so its colours can't be changed.</div>`; return `<div class="lbl">Colours</div><div class="fields">${mats.map((m) => `<label class="f">${esc(m.name)}<input type="color" data-item="colors.${esc(m.name)}" value="${(it.colors || {})[m.name] || m.color}"></label>`).join("")}</div><div class="acts"><button data-a="colreset">Original colours</button></div>`; })()}${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
+        </div>${(() => { if (it.type !== "model") return ""; if (!this._models) { this._loadModels(); return ""; } const info = this._models.find((m) => m.id === it.model), mats = ((info && info.mats) || []).filter((m) => m.name && m.name !== "_defaultMat"); if (!mats.length) return `<div class="hint">This model has its own painted textures, so its colours can't be changed.</div>`; return `<div class="lbl">Colours</div><div class="fields">${mats.map((m) => `<label class="f">${esc(m.name)}<input type="color" data-item="colors.${esc(m.name)}" value="${(it.colors || {})[m.name] || m.color}"></label>`).join("")}</div><div class="acts"><button data-a="colreset">Original colours</button></div>`; })()}${pts}${iconHtml}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
       this._wireIconPicker(el, it);
       if (String(it.icon || "").startsWith("mdi:")) this._loadIconPicker();
@@ -797,6 +802,16 @@
           g += `<g data-i="${i}"><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".25" fill="transparent"/><circle cx="${it.at[0]}" cy="${it.at[1]}" r=".16" fill="${isPlant ? "#97C459" : lightFill}" stroke="${stroke}" stroke-width="${sw}"/><title>${label}</title>
             ${sel ? `<text x="${it.at[0]}" y="${it.at[1] + 0.32}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
         }
+        // The icon of a light: an orange dot you can drag (with a dashed line back to the light once it has been moved), and a small handle to resize it.
+        if (it.icon && it.icon !== "none" && !it.x && it.type !== "ceiling" && it.type !== "downlights" && (sel || Array.isArray(it.iconAt))) {
+          const cc = this._planCentre(it);
+          if (cc) {
+            const moved = Array.isArray(it.iconAt), ip = moved ? [Number(it.iconAt[0]), Number(it.iconAt[1])] : [cc[0], cc[1] - 0.3], is = Number(it.iconSize) > 0 ? Number(it.iconSize) : 1;
+            if (moved) g += `<line x1="${cc[0]}" y1="${cc[1]}" x2="${ip[0]}" y2="${ip[1]}" stroke="#EF9F27" stroke-width=".025" stroke-dasharray=".07 .05" pointer-events="none"/><circle cx="${cc[0]}" cy="${cc[1]}" r=".04" fill="#EF9F27" pointer-events="none"/>`;
+            if (sel) g += `<circle data-i="${i}" data-h="iconmove" cx="${ip[0]}" cy="${ip[1]}" r="${0.13 * is}" fill="#EF9F27" fill-opacity=".55" stroke="#EF9F27" stroke-width=".03" style="cursor:move"><title>Drag to move the icon</title></circle><text x="${ip[0]}" y="${ip[1]}" font-size="${0.14 * is}" text-anchor="middle" dominant-baseline="central" pointer-events="none">💡</text><circle data-i="${i}" data-h="iconscale" cx="${ip[0] + 0.13 * is + 0.04}" cy="${ip[1]}" r=".06" fill="#fff" stroke="#EF9F27" stroke-width=".03" style="cursor:ew-resize"><title>Drag to resize the icon</title></circle>`;
+            else g += `<circle cx="${ip[0]}" cy="${ip[1]}" r=".06" fill="#EF9F27" pointer-events="none"/>`;
+          }
+        }
         // Resize handles for everything that is not a box: size (blue square) and the icon on it (orange dot).
         if (sel && !it.x && it.type !== "downlights") {
           const cc = this._planCentre(it);
@@ -804,7 +819,6 @@
             const k = Number(it.scale) > 0 ? Number(it.scale) : 1, hasIcon = it.icon && it.icon !== "none" && it.type !== "ceiling";
             if (it.type === "monitor") { const mw = monWPerInch(it) * (Number(it.size) || 27), ya = ((Number(it.yaw) || 0) * Math.PI) / 180; g += `<rect data-i="${i}" data-h="msize" x="${cc[0] + Math.cos(ya) * mw / 2 - 0.06}" y="${cc[1] + Math.sin(ya) * mw / 2 - 0.06}" width=".12" height=".12" fill="${selCol}" style="cursor:ew-resize"><title>Drag to change the screen size</title></rect>`; }
             else if (!it.from && !it.side) g += `<rect data-i="${i}" data-h="scale" x="${cc[0] + 0.3 * k - 0.06}" y="${cc[1] - 0.06}" width=".12" height=".12" fill="${selCol}" style="cursor:ew-resize"><title>Drag to resize</title></rect>`;
-            if (hasIcon) g += `<circle data-i="${i}" data-h="iconscale" cx="${cc[0]}" cy="${cc[1] - 0.3 * (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1)}" r=".07" fill="#EF9F27" stroke="#fff" stroke-width=".02" style="cursor:ns-resize"><title>Drag to resize the icon</title></circle>`;
           }
         }
       });
@@ -829,6 +843,12 @@
 
     // ---------- Dragging on the plan ----------
     // A spot in the preview, turned back into room coordinates at the given height.
+    // Where an item's icon sits: iconAt if it has been moved off the light, otherwise on the light.
+    _iconPos(it) {
+      const c = this._planCentre(it) || [0, 0], z = this._refZ(it);
+      if (Array.isArray(it.iconAt) && it.iconAt.length >= 2) return [Number(it.iconAt[0]), Number(it.iconAt[1]), Number(it.iconAt[2] != null ? it.iconAt[2] : z)];
+      return [c[0], c[1], z];
+    }
     _toRoomPrev(e, z) {
       if (this._is3d() && this._r3) return this._r3.unproject(e, z);
       const svg = this.shadowRoot.querySelector("#prev svg");
@@ -923,6 +943,16 @@
       }
       const phd = e.target.closest && e.target.closest("[data-ph]");
       if (phd && this._edit && this.shadowRoot.getElementById("prev").contains(phd)) return this._prevHandleDown(e, phd);
+      const icn = e.target.closest && e.target.closest("[data-icon]");
+      if (icn && this._edit && this._sel != null && Number(icn.dataset.ix) === this._sel && this._v3box && this._v3box.contains(icn)) {
+        // The selected light's icon: drag it (Shift for up and down) without moving the light.
+        const it = this._edit.room.items[this._sel], pos = this._iconPos(it), p0 = this._toRoomPrev(e, pos[2]);
+        if (!p0) return;
+        e.preventDefault();
+        this._drag = { i: this._sel, h: "iconmove", prev: true, z: pos[2], start: p0, orig: clone(it), o0: pos, moved: false, prevZ: pos[2] };
+        window.addEventListener("pointermove", this._move); window.addEventListener("pointerup", this._up); window.addEventListener("pointercancel", this._up);
+        return;
+      }
       let pvIx = null;
       const pv = e.target.closest && e.target.closest("[data-ix]");
       if (pv && this._edit && this.shadowRoot.getElementById("prev").contains(pv)) pvIx = Number(pv.dataset.ix);
@@ -1024,6 +1054,20 @@
     _dragMove(e) {
       const d = this._drag;
       if (!d) return;
+      if (d.h === "iconmove") {
+        const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]), H = Number(rm.height) || 2.7, it = rm.items[d.i];
+        let z = d.o0 ? d.o0[2] : this._iconPos(it)[2], p;
+        if (d.prev && e.shiftKey && this._zpx) { const pr = this._prevPt(e); if (pr) { if (d.vert0 == null) d.vert0 = pr[1]; z = clamp(Math.round((d.o0[2] + (d.vert0 - pr[1]) / this._zpx) * 20) / 20, 0, H); } p = d.o0; }
+        else p = d.prev ? this._toRoomPrev(e, z) : this._toRoom(e);
+        if (!p) return;
+        if (!d.o0) d.o0 = this._iconPos(it);
+        if (!d.moved && Math.hypot(p[0] - d.o0[0], p[1] - d.o0[1], z - d.o0[2]) < 0.04 && !d.vert0) return;
+        d.moved = true;
+        const nx = d.prev && e.shiftKey ? d.o0[0] : snap(p[0]), ny = d.prev && e.shiftKey ? d.o0[1] : snap(p[1]);
+        it.iconAt = [r2(clamp(nx, 0, W)), r2(clamp(ny, 0, D)), r2(z)];
+        this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
+        return;
+      }
       if (d.plane || d.vert != null) return this._dragMove3d(e, d);
       const p = this._toRoom(e);
       if (!p) return;
@@ -1054,9 +1098,10 @@
       if (d.h === "scale" || d.h === "iconscale") {
         const cc = this._planCentre(o);
         if (!cc) return;
-        const dist = Math.hypot(p[0] - cc[0], p[1] - cc[1]);
+        const ib = Array.isArray(o.iconAt) ? [Number(o.iconAt[0]), Number(o.iconAt[1])] : [cc[0], cc[1] - 0.3];
+        const dist = d.h === "iconscale" ? Math.hypot(p[0] - ib[0], p[1] - ib[1]) : Math.hypot(p[0] - cc[0], p[1] - cc[1]);
         if (d.h === "scale") it.scale = Math.round(clamp(dist / 0.3, 0.3, 6) * 20) / 20;
-        else it.iconSize = Math.round(clamp(dist / 0.3, 0.3, 6) * 20) / 20;
+        else it.iconSize = Math.round(clamp((dist - 0.04) / 0.13, 0.3, 6) * 20) / 20;
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
         return;
       }
@@ -1161,6 +1206,8 @@
           this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
           return;
         }
+        case "icondetach": { const it = rm.items[this._sel], pos = this._iconPos(it); it.iconAt = [r2(pos[0]), r2(pos[1]), r2(Math.min(Number(rm.height) || 2.7, pos[2] + 0.5))]; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
+        case "iconreset": { delete rm.items[this._sel].iconAt; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps(); }
         case "ptab": this._pickTab = b.dataset.t; return this._renderPick();
         case "pcat": this._pickCat = b.dataset.c; return this._renderPick();
         case "addmodel": {
