@@ -187,3 +187,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 
 - Fix: a light's icon could jump to the top-left corner of the card after a refresh (the camera position was read before it had been updated).
 - The dashed line from an icon to its light now shows only in the room editor, not on dashboards.
+
+## 0.3.4
+
+- Light icons stay visible when the light is on: they sit on a dark disc with a glowing ring in the light's colour (the glyph used to blend into the bright background).
