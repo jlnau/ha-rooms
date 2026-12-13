@@ -37,6 +37,7 @@
     box: { label: "Cupboard or bench", icon: "mdi:cupboard", xy: true, fields: [...XY, ["z.0", "Bottom height"], ["z.1", "Top height"], ["color", "Colour", "color"]], make: (W) => ({ x: [r2(W / 2 - 0.6), r2(W / 2 + 0.6)], y: [0, 0.6], z: [0, 0.9], color: "#D3D1C7" }) },
     car: { label: "Car", icon: "mdi:car", xy: true, fields: [...XY, ["front", "Nose points to", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.95), r2(W / 2 + 0.95)], y: [r2(D / 2 - 2.3), r2(D / 2 + 2.3)], front: "s", color: "#378ADD" }) },
     fridge: { label: "Bar fridge", icon: "mdi:fridge-outline", xy: true, fields: [...XY, ["h", "Height (things can sit on top)"], ["front", "Door faces", "side"], ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.25), r2(W / 2 + 0.25)], y: [r2(D / 2 - 0.27), r2(D / 2 + 0.28)], h: 0.85, front: "s", color: "#E8E6DE" }) },
+    display: { label: "Glass display cabinet", icon: "mdi:cupboard-outline", xy: true, fields: [...XY, ["h", "Height"], ["shelves", "Glass shelves"], ["color", "Frame colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 0.22), r2(W / 2 + 0.22)], y: [r2(D / 2 - 0.19), r2(D / 2 + 0.19)], h: 1.63, shelves: 4, color: "#1d1b19" }) },
     rug: { label: "Rug", icon: "mdi:rug", xy: true, fields: [...XY, ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1), r2(W / 2 + 1)], y: [r2(D / 2 - 0.7), r2(D / 2 + 0.7)], color: "#AFA9EC" }) },
     fountain: { label: "Plant water feature", icon: "mdi:fountain", device: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], name: "Plant water feature" }) },
     plant: { label: "Plant", icon: "mdi:sprout", fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
@@ -44,7 +45,7 @@
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
   const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
-  const FURN_KEYS = ["couch", "lcouch", "table", "ldesk", "monitor", "bed", "fridge", "car", "box", "rug", "plant", "tv"];
+  const FURN_KEYS = ["couch", "lcouch", "table", "ldesk", "monitor", "bed", "fridge", "display", "car", "box", "rug", "plant", "tv"];
   const SWITCH_KEYS = ["fountain", "projector"];
   const LIGHT_SHOW = LIGHT_KEYS.filter((k) => k !== "projector");
   const MON_SIZES = [15, 17, 19, 21.5, 22, 24, 27, 28, 32, 34, 38, 40, 43, 49, 50, 55, 65, 75];

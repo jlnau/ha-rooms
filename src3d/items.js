@@ -111,6 +111,35 @@ const BUILD = {
     g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
     return { obj: g };
   },
+  // A glass display cabinet (the IKEA Detolf kind): dark top and base, clear glass on every side, glass shelves, and little coloured bricks on the shelves and on top.
+  display(it) {
+    const [x0, x1] = ext(it.x), [y0, y1] = ext(it.y), h = Math.max(0.4, num(it.h, 1.63)), g = new THREE.Group(), frame = std(it.color || "#1d1b19", { roughness: 0.5 });
+    const shelves = Math.max(0, Math.min(8, Math.round(num(it.shelves, 4)))), glassM = new THREE.MeshStandardMaterial({ color: "#cfe3ea", roughness: 0.05, metalness: 0, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false });
+    g.add(pbox([x0, x1], [y0, y1], [0.06, 0.1], frame, 0.004), pbox([x0, x1], [y0, y1], [h - 0.03, h], frame, 0.004));
+    [[x0 + 0.02, y0 + 0.02], [x1 - 0.02, y0 + 0.02], [x0 + 0.02, y1 - 0.02], [x1 - 0.02, y1 - 0.02]].forEach(([px, py]) => g.add(pbox([px - 0.015, px + 0.015], [py - 0.015, py + 0.015], [0, 0.06], frame, 0.002)));
+    const pane = (xr, yr, zr) => { const m = pbox(xr, yr, zr, glassM, 0); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 3; } }); return m; };
+    g.add(pane([x0, x1], [y0, y0 + 0.004], [0.1, h - 0.03]), pane([x0, x1], [y1 - 0.004, y1], [0.1, h - 0.03]), pane([x0, x0 + 0.004], [y0, y1], [0.1, h - 0.03]), pane([x1 - 0.004, x1], [y0, y1], [0.1, h - 0.03]));
+    const pal = Array.isArray(it.fill) && it.fill.length ? it.fill : ["#c0392b", "#2e86c1", "#f4d03f", "#27ae60", "#f5f5f0", "#e67e22", "#8e44ad", "#7f8c8d"];
+    let seed = Math.floor((x0 * 977 + y0 * 619 + h * 31) * 1000) % 2147483647 || 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const lo = 0.1, hi = h - 0.03, step = (hi - lo) / (shelves + 1), W = x1 - x0 - 0.06, D = y1 - y0 - 0.06;
+    const fillShelf = (zb, free) => {
+      let x = x0 + 0.03;
+      while (x < x1 - 0.06) {
+        const bw = 0.04 + rnd() * 0.09, bh = Math.min(free, 0.04 + rnd() * Math.min(0.2, free)), bd = Math.min(D, 0.05 + rnd() * 0.12), c = pal[Math.floor(rnd() * pal.length)];
+        if (x + bw > x1 - 0.03) break;
+        const dy = y0 + 0.03 + rnd() * Math.max(0, D - bd);
+        g.add(pbox([x, x + bw], [dy, dy + bd], [zb, zb + bh], std(c, { roughness: 0.5 }), 0.003));
+        x += bw + 0.01 + rnd() * 0.04;
+      }
+    };
+    for (let k = 0; k <= shelves; k++) {
+      const zb = k === 0 ? 0.1 : lo + step * k + 0.006;
+      if (k > 0) g.add(pbox([x0 + 0.01, x1 - 0.01], [y0 + 0.01, y1 - 0.01], [lo + step * k - 0.004, lo + step * k + 0.004], new THREE.MeshStandardMaterial({ color: "#bcd3da", roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }), 0));
+      if (W > 0.1) fillShelf(zb, step - 0.03);
+    }
+    if (W > 0.1) fillShelf(h, 0.18);
+    return { obj: g };
+  },
   couch(it) {
     const col = it.color || "#888780", zs = num(it.seat, 0.42), back = it.back || "n", g = new THREE.Group();
     const [x0, x1] = ext(it.x), [y0, y1] = ext(it.y), bt = 0.22, at = 0.15;
