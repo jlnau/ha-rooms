@@ -171,3 +171,8 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 - Library pieces have a height, a height off the floor, a side they face, and (for the Kenney pieces) a colour picker for each named colour of the model.
 - Wall lights (backlight and panel) have a **Light shines** setting: out from the wall, downwards only (recessed stair lights), upwards only, or all round. The light starts where it sits on the wall, and can be dragged up and down its wall in the preview.
 - `tools/build_model_index.py` and `tools/thumbs.py` rebuild `models/index.json` and the tile pictures.
+
+## 0.3.1 – wall lights fit to any wall
+
+- A wall light (backlight or panel) can sit on any wall, not only the room's outer ones: the room's four walls and every face of a cupboard, bench, fridge, step or nib wall (a Box item). In the editor use "Fitted to", or just drag it in the preview or the floor plan and it snaps to the wall under the pointer.
+- Stored as `pl` (where that wall's surface is) next to the usual `side`, `from`, `to` and `z`; lights without `pl` work as before.

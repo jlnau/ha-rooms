@@ -260,7 +260,7 @@ export function createRoom3D(container, opts = {}) {
 
   // ---------- picking ----------
   function ndc(ev) { const r = canvas.getBoundingClientRect(); return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); }
-  function pick(ev) {
+  function pick(ev, skipIx) {
     if (!rig) return null;
     raycaster.setFromCamera(ndc(ev), camera);
     const hits = raycaster.intersectObjects(rig.root.children, true);
@@ -268,13 +268,15 @@ export function createRoom3D(container, opts = {}) {
       let o = h.object, skip = false;
       for (let p = o; p; p = p.parent) if (p.userData && p.userData.noPick) { skip = true; break; }
       if (skip || (h.object.material && h.object.material.colorWrite === false && !h.object.userData.hitProxy && !h.object.userData.info)) continue;
+      const nrm = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+      if (skipIx != null) { let skipThis = false; for (let p = o; p; p = p.parent) if (p.userData && p.userData.ix === skipIx) { skipThis = true; break; } if (skipThis) continue; }
       if (h.object.userData.floor) return { kind: "floor", point: h.point };
       let ix, entity, es, name, info;
       for (let p = o; p; p = p.parent) { const u = p.userData || {}; if (u.info && !info) info = u.info; if (u.ix != null && ix == null) { ix = u.ix; entity = u.entity; es = u.es; name = u.name; } }
       if (info && info.kind === "blind") return { kind: "blind", opening: info.ix, point: h.point };
-      if (ix != null) return { kind: "item", ix, entity, es, name, point: h.point };
+      if (ix != null) return { kind: "item", ix, entity, es, name, point: h.point, normal: nrm };
       if (info) return { kind: "opening", opening: info.ix, entity: info.entity, name: info.name, open: info.open, point: h.point };
-      if (h.object.userData.wall) return { kind: "wall", side: h.object.userData.wall, point: h.point };
+      if (h.object.userData.wall) return { kind: "wall", side: h.object.userData.wall, point: h.point, normal: nrm };
     }
     return null;
   }

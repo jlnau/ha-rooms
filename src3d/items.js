@@ -29,12 +29,16 @@ export function wallPlane(room, side, t0, t1, z0, z1, off, mat) {
   const g = new THREE.PlaneGeometry(Math.abs(t1 - t0), Math.abs(z1 - z0));
   const m = new THREE.Mesh(g, mat);
   const tm = (t0 + t1) / 2, zm = (z0 + z1) / 2;
+  off += plBase(room, side);
   const f = { n: [tm, zm, off, 0], s: [tm, zm, D - off, Math.PI], w: [off, zm, tm, Math.PI / 2], e: [W - off, zm, tm, -Math.PI / 2] }[side];
   if (side === "n" || side === "s") m.position.set(f[0], f[1], f[2]); else m.position.set(f[0], f[1], f[2]);
   m.rotation.y = f[3];
   return m;
 }
-export const wallPoint = (room, side, t, z, off = 0) => ({ n: V(t, off, z), s: V(t, room.D - off, z), w: V(off, t, z), e: V(room.W - off, t, z) }[side]);
+// A wall light or TV can be fitted to any wall, not just the room's outer ones: `pl` is the coordinate of that wall's surface (across it), set while an item is built.
+const PL = { v: null };
+const plBase = (room, side) => (PL.v == null ? 0 : { n: PL.v, s: room.D - PL.v, w: PL.v, e: room.W - PL.v }[side] || 0);
+export const wallPoint = (room, side, t, z, off = 0) => (off += plBase(room, side), { n: V(t, off, z), s: V(t, room.D - off, z), w: V(off, t, z), e: V(room.W - off, t, z) }[side]);
 export const inward = (side) => ({ n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side]);
 const nearestSide = (room, x, y) => { const d = { n: y, s: room.D - y, w: x, e: room.W - x }; return Object.keys(d).sort((a, b) => d[a] - d[b])[0]; };
 
@@ -46,7 +50,9 @@ function setGlow(m, S, on, k = 1) { m.emissive.copy(on ? S.col : new THREE.Color
 export function buildItem(it, B) {
   const fn = BUILD[it.type];
   if (!fn) return null;
-  const r = fn(it, B) || null;
+  PL.v = it.pl != null && it.side ? Number(it.pl) : null;
+  let r = null;
+  try { r = fn(it, B) || null; } finally { PL.v = null; }
   if (!r) return null;
   const outer = new THREE.Group();
   outer.add(r.obj);

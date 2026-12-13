@@ -634,6 +634,7 @@
           ${isLight || cat.device ? `<label class="f wide">${cat.device ? "Switch" : "Light or switch"}<input list="ents" data-item="entity" value="${esc(it.entity || "")}" placeholder="light.example"><span class="ent">${st ? esc(st.attributes.friendly_name || "") + " · " + esc(st.state) : it.entity ? "Not found in Home Assistant" : "Not linked yet"}</span></label>` : ""}
           ${it.type === "tv" ? `<div class="f wide"><div class="lbl">Show what is playing from these media players (the first one that is playing wins)</div>${(it.media || []).map((e, j) => `<div class="row"><input list="mplayers" data-item="media.${j}" value="${esc(e || "")}" placeholder="media_player.example"><button data-a="delmedia" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addmedia">+ Add a media player</button></div>` : ""}
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
+          ${it.side && it.z && !Array.isArray(it.from) ? (() => { const tgs = this._wallTargets(rm, 0.2), cur = tgs.findIndex((x) => x.side === it.side && (x.pl == null ? it.pl == null : it.pl != null && Math.abs(x.pl - Number(it.pl)) < 0.005)); return `<label class="f wide">Fitted to<select data-fit>${tgs.map((x, k) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label><div class="hint wide">Drag it in the preview and it snaps to any wall, including the faces of cupboards and nib walls.</div>`; })() : ""}
           ${fieldHtml}
         </div>${(() => { if (it.type !== "model") return ""; if (!this._models) { this._loadModels(); return ""; } const info = this._models.find((m) => m.id === it.model), mats = ((info && info.mats) || []).filter((m) => m.name && m.name !== "_defaultMat"); if (!mats.length) return `<div class="hint">This model has its own painted textures, so its colours can't be changed.</div>`; return `<div class="lbl">Colours</div><div class="fields">${mats.map((m) => `<label class="f">${esc(m.name)}<input type="color" data-item="colors.${esc(m.name)}" value="${(it.colors || {})[m.name] || m.color}"></label>`).join("")}</div><div class="acts"><button data-a="colreset">Original colours</button></div>`; })()}${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
@@ -761,9 +762,9 @@
           if (sel) g += `<g data-a="rot45" style="cursor:pointer"><title>Rotate 45°</title><circle cx="${r45[0]}" cy="${r45[1]}" r=".14" fill="${selCol}"/><text x="${r45[0]}" y="${r45[1]}" font-size=".15" text-anchor="middle" dominant-baseline="central" fill="#fff" pointer-events="none">45</text></g>`;
           if (sel) g += `<g data-a="rot" style="cursor:pointer"><title>Rotate 90°</title><circle cx="${x1}" cy="${y0}" r=".16" fill="${selCol}"/><text x="${x1}" y="${y0}" font-size=".22" text-anchor="middle" dominant-baseline="central" fill="#fff" pointer-events="none">↻</text></g>`;
         } else if (it.side && it.from != null) {
-          const off = 0.12;
-          const A = { n: [it.from, off], s: [it.from, D - off], w: [off, it.from], e: [W - off, it.from] }[it.side];
-          const B = { n: [it.to, off], s: [it.to, D - off], w: [off, it.to], e: [W - off, it.to] }[it.side];
+          const off = it.pl != null ? 0.06 : 0.12, ref = it.pl != null ? Number(it.pl) : null;
+          const A = { n: [it.from, (ref || 0) + off], s: [it.from, (ref == null ? D : ref) - off], w: [(ref || 0) + off, it.from], e: [(ref == null ? W : ref) - off, it.from] }[it.side];
+          const B = { n: [it.to, (ref || 0) + off], s: [it.to, (ref == null ? D : ref) - off], w: [(ref || 0) + off, it.to], e: [(ref == null ? W : ref) - off, it.to] }[it.side];
           const col = it.type === "tv" ? "#2C2C2A" : lit ? "#EF9F27" : "#B4B2A9";
           g += `<g data-i="${i}"><title>${label}</title><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="transparent" stroke-width=".3"/><line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${sel ? selCol : col}" stroke-width=".1" stroke-linecap="round"/>
             ${sel ? `<text x="${(A[0] + B[0]) / 2 + (it.side === "w" ? 0.12 : it.side === "e" ? -0.12 : 0)}" y="${(A[1] + B[1]) / 2 + (it.side === "n" ? 0.2 : it.side === "s" ? -0.14 : 0)}" font-size=".14" text-anchor="${it.side === "w" ? "start" : it.side === "e" ? "end" : "middle"}" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
@@ -815,7 +816,7 @@
       if (it.points && it.points.length) return [it.points.reduce((a, q) => a + q[0], 0) / it.points.length, it.points.reduce((a, q) => a + q[1], 0) / it.points.length];
       if (it.at) return [Number(it.at[0]), Number(it.at[1])];
       const W = Number(this._edit.room.size[0]), D = Number(this._edit.room.size[1]);
-      if (it.side && it.from != null) { const t = (Number(it.from) + Number(it.to)) / 2; return { n: [t, 0.12], s: [t, D - 0.12], w: [0.12, t], e: [W - 0.12, t] }[it.side]; }
+      if (it.side && it.from != null) { const t = (Number(it.from) + Number(it.to)) / 2, r = it.pl != null ? Number(it.pl) : null; return { n: [t, (r || 0) + 0.12], s: [t, (r == null ? D : r) - 0.12], w: [(r || 0) + 0.12, t], e: [(r == null ? W : r) - 0.12, t] }[it.side]; }
       if (it.from && it.to && Array.isArray(it.from)) return [(it.from[0] + it.to[0]) / 2, (it.from[1] + it.to[1]) / 2];
       return null;
     }
@@ -839,12 +840,33 @@
     }
     // The wall an item is fixed to, if any: a wall light, or a strip whose two ends lie on one wall.
     _wallPlane(it, W, D) {
-      if (it.side && it.from != null && !Array.isArray(it.from) && it.z) return { n: { ax: "y", v: 0 }, s: { ax: "y", v: D }, w: { ax: "x", v: 0 }, e: { ax: "x", v: W } }[it.side] || null;
+      if (it.side && it.from != null && !Array.isArray(it.from) && it.z) return { n: { ax: "y", v: it.pl != null ? Number(it.pl) : 0 }, s: { ax: "y", v: it.pl != null ? Number(it.pl) : D }, w: { ax: "x", v: it.pl != null ? Number(it.pl) : 0 }, e: { ax: "x", v: it.pl != null ? Number(it.pl) : W } }[it.side] || null;
       if (Array.isArray(it.from) && Array.isArray(it.to)) {
         if (Math.abs(it.from[0] - it.to[0]) < 0.03 && (it.from[0] < 0.2 || it.from[0] > W - 0.2)) return { ax: "x", v: it.from[0] };
         if (Math.abs(it.from[1] - it.to[1]) < 0.03 && (it.from[1] < 0.2 || it.from[1] > D - 0.2)) return { ax: "y", v: it.from[1] };
       }
       return null;
+    }
+    // Every wall a wall light can be fitted to: the room's four walls, and each face of a box (a nib wall, a bench, the fridge).
+    _wallTargets(rm, minTop) {
+      const W = Number(rm.size[0]), D = Number(rm.size[1]), out = [];
+      const nm = { n: "north", s: "south", e: "east", w: "west" };
+      ["n", "e", "s", "w"].forEach((sd) => out.push({ side: sd, pl: null, t0: 0, t1: sd === "n" || sd === "s" ? W : D, label: `Room wall: ${nm[sd]}` }));
+      rm.items.forEach((b, i) => {
+        if (b.type !== "box" || !b.x || !b.y || !b.z || Math.max(...b.z) < (minTop || 0.3)) return;
+        const x0 = Math.min(...b.x), x1 = Math.max(...b.x), y0 = Math.min(...b.y), y1 = Math.max(...b.y), nme = b.name || "Box";
+        out.push({ side: "n", pl: y1, t0: x0, t1: x1, top: Math.max(...b.z), ix: i, label: `${nme}: face looking south` }, { side: "s", pl: y0, t0: x0, t1: x1, top: Math.max(...b.z), ix: i, label: `${nme}: face looking north` },
+          { side: "w", pl: x1, t0: y0, t1: y1, top: Math.max(...b.z), ix: i, label: `${nme}: face looking east` }, { side: "e", pl: x0, t0: y0, t1: y1, top: Math.max(...b.z), ix: i, label: `${nme}: face looking west` });
+      });
+      return out;
+    }
+    // Put a wall light on a target wall, keeping its size, centred at `t` along it.
+    _fitWall(it, tg, t) {
+      const L = Math.min(Math.abs(Number(it.to) - Number(it.from)), tg.t1 - tg.t0), c = t == null ? (Number(it.from) + Number(it.to)) / 2 : t;
+      const from = r2(clamp(Math.round((c - L / 2) * 20) / 20, tg.t0, tg.t1 - L));
+      it.side = tg.side; it.from = from; it.to = r2(from + L);
+      if (tg.pl == null) delete it.pl; else it.pl = r2(tg.pl);
+      if (tg.top != null && it.z) { const hz = Math.abs(it.z[1] - it.z[0]); if (Math.min(...it.z) + hz > tg.top) it.z = [r2(Math.max(0, tg.top - hz)), r2(tg.top)]; }
     }
     // Where the mouse is on a wall: [distance along the wall, height], by crossing the view ray with the wall's plane.
     _wallHit(e, pl) {
@@ -945,6 +967,25 @@
     _dragMove3d(e, d) {
       const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]), H = Number(rm.height) || 2.7, o = d.orig, it = rm.items[d.i];
       const q5 = (v) => Math.round(v * 20) / 20;
+      if (this._is3d() && this._r3 && d.plane && it.side && !Array.isArray(it.from) && it.z && !e.shiftKey) {
+        // A wall light follows the mouse onto any wall: the room's walls and the faces of boxes (nib walls, benches).
+        const hit = this._r3.pick(e, d.i);
+        if (hit && hit.normal && Math.abs(hit.normal.y) < 0.3 && (hit.kind === "wall" || (hit.kind === "item" && (rm.items[hit.ix] || {}).type === "box"))) {
+          const nrm = hit.normal, tgs = this._wallTargets(rm, 0.2);
+          const want = Math.abs(nrm.z) >= Math.abs(nrm.x) ? (nrm.z > 0 ? "n" : "s") : (nrm.x > 0 ? "w" : "e");
+          const tg = hit.kind === "wall" ? tgs.find((x) => x.pl == null && x.side === want) : tgs.find((x) => x.ix === hit.ix && x.side === want);
+          if (tg) {
+            const t = want === "n" || want === "s" ? hit.point.x : hit.point.z, hz = hit.point.y, h = o.z ? Math.abs(o.z[1] - o.z[0]) : 0.1;
+            const before = JSON.stringify([it.side, it.pl, it.from, it.z]);
+            this._fitWall(it, tg, t);
+            const z0 = clamp(q5(hz - h / 2), 0, Math.max(0, H - h));
+            it.z = [r2(z0), r2(z0 + h)];
+            if (JSON.stringify([it.side, it.pl, it.from, it.z]) !== before) { d.moved = true; this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); }
+            d.orig = clone(it); const npl = this._wallPlane(it, W, D); d.plane = npl; d.s0 = this._wallHit(e, npl) || d.s0;
+            return;
+          }
+        }
+      }
       let dt = 0, dz = 0;
       if (d.plane) {
         const h = this._wallHit(e, d.plane);
@@ -1040,6 +1081,19 @@
           it.x = [r2(x0 + ddx), r2(x1 + ddx)];
           it.y = [r2(y0 + ddy), r2(y1 + ddy)];
         }
+      } else if (o.side && o.from != null && !Array.isArray(o.from) && o.z && this._wallTargets(rm, Math.max(...o.z)).some((x) => x.pl != null)) {
+        // Wall lights snap to the nearest wall: a room wall or the face of a box that stands taller than the light.
+        let best = null, bd = 1e9;
+        this._wallTargets(rm, Math.max(...o.z)).forEach((tg) => {
+          const across = tg.side === "n" || tg.side === "s" ? p[1] : p[0], along = tg.side === "n" || tg.side === "s" ? p[0] : p[1];
+          const ref = tg.pl != null ? tg.pl : { n: 0, s: D, w: 0, e: W }[tg.side];
+          if (tg.pl != null && (along < tg.t0 - 0.15 || along > tg.t1 + 0.15)) return;
+          // The light sits on the room side of its wall: a "n" wall faces south, so it is below its plane
+          const side = tg.pl != null ? (tg.side === "n" ? across - ref : tg.side === "s" ? ref - across : tg.side === "w" ? across - ref : ref - across) : Math.abs(across - ref);
+          const dist = tg.pl != null ? (side < -0.05 ? 1e8 + Math.abs(side) : Math.abs(side)) : Math.abs(across - ref);
+          if (dist < bd) { bd = dist; best = [tg, along]; }
+        });
+        if (best) this._fitWall(it, best[0], snap(best[1]));
       } else if (o.side && o.from != null) {
         const dist = { n: p[1], s: D - p[1], w: p[0], e: W - p[0] };
         const side = Object.keys(dist).reduce((a, b) => (dist[a] <= dist[b] ? a : b));
@@ -1226,8 +1280,14 @@
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
         return;
       }
+      if (t.dataset.fit != null && this._sel != null) {
+        const it = rm.items[this._sel], tg = this._wallTargets(rm, 0.2)[Number(t.value)];
+        if (tg) { this._fitWall(it, tg, null); this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps(); }
+        return;
+      }
       if (t.dataset.item != null && this._sel != null) {
         const it = rm.items[this._sel];
+        if (t.dataset.item === "side") delete it.pl;
         let v = t.type === "number" ? (t.value === "" ? null : Number(t.value)) : t.value;
         if (t.dataset.item === "entity" || t.dataset.item === "name") v = v.trim() || null;
         if (t.dataset.item === "size" && v != null) v = Number(v);
@@ -1350,6 +1410,7 @@
         const turn = (q) => { const dx = q[0] - cx, dy = q[1] - cy; return [r2(clamp(cx + dx * Math.cos(a) - dy * Math.sin(a), 0, W)), r2(clamp(cy + dx * Math.sin(a) + dy * Math.cos(a), 0, D))].concat(q.length > 2 ? [q[2]] : []); };
         it.from = turn(it.from); it.to = turn(it.to);
       } else if (it.side && it.from != null) {
+        delete it.pl;
         const side = cw[it.side];
         const len = side === "n" || side === "s" ? W : D;
         const L = Math.min(Math.abs(it.to - it.from), len);
