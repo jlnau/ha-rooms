@@ -191,3 +191,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.3.4
 
 - Light icons stay visible when the light is on: they sit on a dark disc with a glowing ring in the light's colour (the glyph used to blend into the bright background).
+
+## 0.3.5
+
+- Light icons are never placed while the 3D view has no size yet (the cause of icons sitting in the top-left corner); they are drawn as soon as it has one, and again whenever it is resized.

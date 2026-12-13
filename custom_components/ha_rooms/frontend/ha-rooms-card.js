@@ -170,6 +170,12 @@
     let lay = host.querySelector(":scope > .icons3d");
     if (!lay) { lay = document.createElement("div"); lay.className = "icons3d"; lay.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:hidden"; host.appendChild(lay); }
     let lines = "";
+    // Draw again whenever the box changes size; never place anything while the canvas has no size (that put every icon in the top-left corner).
+    host._imArgs = [r3, room, st, host, showLines];
+    if (!host._imRO && typeof ResizeObserver !== "undefined") { host._imRO = new ResizeObserver(() => { if (host._imArgs) HR.iconMarks3d(...host._imArgs); }); host._imRO.observe(host); }
+    const cvs = r3.canvas && r3.canvas.getBoundingClientRect ? r3.canvas.getBoundingClientRect() : host.getBoundingClientRect();
+    if (!(cvs.width > 2 && cvs.height > 2)) { lay.innerHTML = ""; host._imTries = (host._imTries || 0) + 1; if (host._imTries < 60) requestAnimationFrame(() => host._imArgs && HR.iconMarks3d(...host._imArgs)); return; }
+    host._imTries = 0;
     const W = Number(room.size[0]), D = Number(room.size[1]);
     let html = "", n = 0;
     (room.items || []).forEach((it, ix) => {
@@ -190,6 +196,7 @@
       if (showLines && ia && pts.length) { const a0 = r3.project(pts[0][0], pts[0][1], pts[0][2]), a1 = r3.project(ia[0], ia[1], ia[2]); lines += `<line x1="${a0[0].toFixed(1)}" y1="${a0[1].toFixed(1)}" x2="${a1[0].toFixed(1)}" y2="${a1[1].toFixed(1)}" stroke="rgba(239,159,39,.9)" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="${a0[0].toFixed(1)}" cy="${a0[1].toFixed(1)}" r="3" fill="rgba(239,159,39,.95)"/>`; }
       (ia ? [ia] : pts).forEach((q) => {
         const [x, y] = r3.project(q[0], q[1], q[2]);
+        if (!isFinite(x) || !isFinite(y)) return;
         html += `<div data-ix="${ix}" data-icon="1" data-e="${esc(it.entity)}" data-es="${esc(es.join(","))}" data-n="${esc(it.name || it.entity)}" style="position:absolute;left:${(x - px / 2).toFixed(1)}px;top:${(y - px / 2).toFixed(1)}px;width:${px}px;height:${px}px;border-radius:50%;pointer-events:auto;cursor:pointer;background:${on ? "rgba(16,16,20,.66)" : "#05070f"};${on ? "" : "background:color-mix(in srgb, #05070f 55%, transparent);"}border:${on ? `2px solid ${col}` : "1px solid rgba(230,227,216,.6)"};${on ? `box-shadow:0 0 10px ${col};` : ""}box-sizing:border-box;touch-action:none"><svg viewBox="-20 -20 40 40" width="${px}" height="${px}" style="display:block;pointer-events:none">${HR.bulb(0, 0, 17, `i3${ix}x${n++}`, on, it.icon)}</svg></div>`;
       });
     });
