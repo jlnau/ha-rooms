@@ -236,3 +236,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.8
 - Glass table base now matches the real one: four stout timber beams in two crossing pairs, each running from under the glass at one corner, through a hub about knee-high, to a foot on the floor at the opposite corner.
+
+### 0.4.9
+- Blinds are drawn travelling while they open or close, at a steady pace (about 20 seconds end to end), instead of easing quickly to the end. If the blind reports its position as it moves, the drawing follows that; if it only reports "opening"/"closing", the drawing heads for the far end and settles on the real position when the blind stops.

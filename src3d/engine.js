@@ -44,7 +44,7 @@ export function createRoom3D(container, opts = {}) {
     const dt = Math.min(0.1, (t - lastT) / 1000 || 0.016); lastT = t;
     if (rig) {
       animating = false;
-      rig.blinds.forEach((bd) => { if (bd.cur < 0) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } else if (Math.abs(bd.cur - bd.target) > 0.002) { bd.cur += (bd.target - bd.cur) * Math.min(1, dt * 3.5); setBlindDrop(bd, bd.cur); animating = true; } else if (bd.cur !== bd.target) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } });
+      rig.blinds.forEach((bd) => { if (bd.cur < 0) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } else if (Math.abs(bd.cur - bd.target) > 0.002) { const stp = (bd.live ? 0.4 : 0.05) * dt, dd = bd.target - bd.cur; bd.cur += Math.abs(dd) < stp ? dd : Math.sign(dd) * stp; setBlindDrop(bd, bd.cur); animating = true; } else if (bd.cur !== bd.target) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } });
       rig.ops.forEach((o) => { if (o.anim != null) { /* reserved for door swing animation */ } });
     }
     if (dirty || animating) { dirty = false; if (selBox) selBox.update(); renderer.render(scene, camera); }
@@ -218,7 +218,13 @@ export function createRoom3D(container, opts = {}) {
     rig.blinds.forEach((bd) => {
       const bs = bd.bl.entity && st(bd.bl.entity); let pos = 100;
       if (bs && bs.attributes && bs.attributes.current_position != null) pos = Number(bs.attributes.current_position); else if (bs) pos = bs.state === "closed" ? 0 : 100;
-      bd.target = Math.max(0.05, 1 - pos / 100); // a fully open blind still hangs about 5% of the way down, like the real thing
+      // While a blind is opening or closing, show it travelling. Some blinds report their position as they go (follow it); most report nothing until they stop,
+      // so head for the far end at a steady pace and settle on the real position when it arrives.
+      const mv = !!bs && (bs.state === "opening" || bs.state === "closing");
+      if (mv && !bd.wasMoving) bd.startPos = pos;
+      bd.wasMoving = mv; bd.live = mv && pos !== bd.startPos;
+      // a fully open blind still hangs about 5% of the way down, like the real thing
+      bd.target = mv && !bd.live ? (bs.state === "closing" ? 1 : 0.05) : Math.max(0.05, 1 - pos / 100);
       if (bd.sheer) { const sunHit = (() => { const side = bd.side, n = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side]; const c = sunDir.x * n[0] + sunDir.z * n[1]; return Math.max(0, -c * -1); })(); bd.mat.emissive.setRGB(0.95, 0.95, 0.92); bd.mat.emissiveIntensity = 0.12 + 0.55 * day * wxk[0] + 0.5 * day * wxk[1] * Math.min(1, sunHit * 1.2); }
       else { bd.mat.emissive.setRGB(1, 1, 1); bd.mat.emissiveIntensity = 0.02 * day; }
     });
