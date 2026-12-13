@@ -27,7 +27,12 @@
         HR.loaded = true;
         HR.fire();
       }, { type: "ha_rooms/subscribe" })
-      .catch(() => { HR.failed = true; HR.fire(); });
+      .catch(() => {
+        // Usually Home Assistant is still starting and the command isn't registered yet: try again a few times before giving up.
+        HR._sub = false; HR._subTries = (HR._subTries || 0) + 1;
+        if (HR._subTries > 6) { HR.failed = true; HR.fire(); return; }
+        setTimeout(() => HR.ensure(hass), 1500 * HR._subTries);
+      });
   };
   HR.getRooms = () => {
     if (HR.loaded) return HR.rooms;
@@ -142,8 +147,8 @@
   // ---------- 3D loader ----------
   // The 3D engine is a separate file, fetched the first time a room needs it. Without WebGL (or if the file fails) rooms stay 2D.
   HR.webgl = () => {
-    if (HR._gl == null) { try { const c = document.createElement("canvas"); HR._gl = !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { HR._gl = false; } }
-    return HR._gl;
+    if (HR._gl !== true && Date.now() - (HR._glAt || 0) > 5000) { HR._glAt = Date.now(); try { const c = document.createElement("canvas"); HR._gl = !!(c.getContext("webgl2") || c.getContext("webgl")); } catch (e) { HR._gl = false; } }
+    return HR._gl === true;
   };
   HR.load3d = () => {
     if (HR.three) return Promise.resolve(true);
@@ -154,8 +159,8 @@
       try { const e = performance.getEntriesByType("resource").find((x) => /ha-rooms-card\.js/.test(x.name)); const m = e && /[?&]v=([0-9a-f]+)/.exec(e.name); if (m) v = "?v=" + m[1]; } catch (e) { /* no version */ }
       const sc = document.createElement("script");
       sc.src = "/ha_rooms_static/ha-rooms-3d.js" + v;
-      sc.onload = () => res(!!HR.three);
-      sc.onerror = () => res(false);
+      sc.onload = () => { if (!HR.three) HR._p3d = null; res(!!HR.three); };
+      sc.onerror = () => { HR._p3d = null; sc.remove(); res(false); };
       document.head.appendChild(sc);
     });
     return HR._p3d;
@@ -1247,6 +1252,8 @@
     connectedCallback() {
       this._onLib = () => { this._sig = null; this._render(); };
       window.addEventListener("room-cutaway-updated", this._onLib);
+      // Home Assistant detaches and re-attaches cards (layout changes, switching views, edit mode). Detaching tears the 3D view down, so draw it again.
+      if (this._c) { this._sig = null; this._render(); }
     }
     disconnectedCallback() { window.removeEventListener("room-cutaway-updated", this._onLib); this._closeBlinds(); this._drop3d(); }
     set hass(h) {
@@ -1282,7 +1289,14 @@
         return;
       }
       const want3d = this._is3d() && this._c3dFailed !== true;
-      if (want3d && !HR.three) { HR.load3d().then((ok) => { if (!ok) this._c3dFailed = true; this._sig = null; this._render(); }); }
+      if (want3d && !HR.three && !this._loading3d) {
+        this._loading3d = true;
+        HR.load3d().then((ok) => {
+          this._loading3d = false;
+          if (!ok) { this._try3d = (this._try3d || 0) + 1; if (this._try3d >= 3) this._c3dFailed = true; else { setTimeout(() => { this._sig = null; this._render(); }, 1200 * this._try3d); return; } }
+          this._sig = null; this._render();
+        });
+      }
       const use3d = want3d; // while the 3D file is still loading, show an empty space instead of flashing the 2D drawing
       const r = use3d ? { svg: "", VW: 0, VH: 0, onCount: this._count3d(room), lights: this._lights3d(room) } : HR.renderRoom(room, { st: (e) => this._st(e), weather: this._c.weather_entity || this._wxId(this._hass) });
       const title = this._c.title != null && this._c.title !== "" ? this._c.title : room.name;
@@ -1318,7 +1332,17 @@
       if (!slot) return;
       if (!this._v3box) { this._v3box = document.createElement("div"); this._v3box.style.cssText = "position:relative;width:100%;touch-action:manipulation"; this._bind3d(this._v3box); }
       slot.style.aspectRatio = ""; slot.appendChild(this._v3box);
-      if (!this._r3) this._r3 = HR.three.create(this._v3box, {});
+      if (!this._r3) {
+        try { this._r3 = HR.three.create(this._v3box, {}); }
+        catch (e) {
+          // WebGL can refuse (too many canvases open, context lost): clean up and try again shortly; after a few tries fall back to 2D.
+          this._drop3d(); this._mountTry = (this._mountTry || 0) + 1;
+          if (this._mountTry >= 4) { this._c3dFailed = true; this._sig = null; this._render(); }
+          else setTimeout(() => { if (this.isConnected) { this._sig = null; this._render(); } }, 800 * this._mountTry);
+          return;
+        }
+      }
+      this._mountTry = 0;
       this._push3d(room);
     }
     _push3d(room) {

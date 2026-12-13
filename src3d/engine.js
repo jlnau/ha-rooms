@@ -28,6 +28,9 @@ export function createRoom3D(container, opts = {}) {
   renderer.setClearColor(0x000000, 0);
   const canvas = renderer.domElement; canvas.style.display = "block"; canvas.style.width = "100%"; canvas.style.touchAction = "manipulation";
   container.appendChild(canvas);
+  // A browser only keeps about 16 WebGL canvases alive; past that it takes the oldest back. Let it, and draw again when it is handed back.
+  canvas.addEventListener("webglcontextlost", (ev) => ev.preventDefault());
+  canvas.addEventListener("webglcontextrestored", () => { if (!disposed) request(); });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(24, 1, 0.5, 400);
   const raycaster = new THREE.Raycaster();

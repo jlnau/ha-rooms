@@ -224,3 +224,8 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ## 0.4.5
 
 - Windows and doors with blinds on a near wall (the low edge nearest the camera) now show a pale blue tab along that edge. Tap it to open the blind controls for that opening, the same as tapping blinds on the back walls.
+
+### 0.4.6
+- Fixed room cards sometimes staying blank until the page was refreshed. Home Assistant detaches and re-attaches cards when views or layouts change; the 3D view is torn down on detach and was never drawn again. Cards now redraw when re-attached.
+- If WebGL refuses a canvas (too many open, or the context is lost) the card retries, then falls back to the 2D drawing instead of staying empty. A lost WebGL context is redrawn when the browser hands it back.
+- A failed fetch of the 3D file, or of the room list while Home Assistant is still starting, is retried instead of giving up for the whole session.
