@@ -417,6 +417,12 @@
         window.addEventListener("pointermove", this._move); window.addEventListener("pointerup", this._up); window.addEventListener("pointercancel", this._up);
         return;
       }
+      if (kind === "updown") {
+        const q = this._prevPt(e); if (!q) return;
+        this._drag = { i, h: null, pi: null, start: [0, 0], orig: clone(it), moved: false, prevZ: this._refZ(it), vert: q[1] };
+        window.addEventListener("pointermove", this._move); window.addEventListener("pointerup", this._up); window.addEventListener("pointercancel", this._up);
+        return;
+      }
       const ax = Number(ph.dataset.ax), ay = Number(ph.dataset.ay), q0 = this._prevPt(e);
       if (!q0) return;
       const d0 = Math.max(10, Math.hypot(q0[0] - ax, q0[1] - ay));
@@ -511,6 +517,8 @@
       else if (it.type === "monitor") h = dot("msize", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
       else if (it.from || it.side) h = dot("len", a[0] + 36, a[1], a[0], a[1], "#03a9f4");
       else h = dot("scale", a[0] + 36 * (Number(it.scale) > 0 ? Number(it.scale) : 1), a[1], a[0], a[1], "#03a9f4");
+      // A green handle above the selected item: drag it to move the item straight up and down (no Shift needed).
+      if (it.type !== "rug" && (Array.isArray(it.from) || it.at || it.points || it.z || (it.x && it.y))) h += `<g data-ph="updown" data-ax="${a[0].toFixed(1)}" data-ay="${a[1].toFixed(1)}" style="pointer-events:all;cursor:ns-resize;touch-action:none"><circle cx="${a[0].toFixed(1)}" cy="${(a[1] - 36).toFixed(1)}" r="9" fill="#4caf50" stroke="#fff" stroke-width="1.5"/><path d="M${a[0].toFixed(1)} ${(a[1] - 42).toFixed(1)}l-4 5h8zM${a[0].toFixed(1)} ${(a[1] - 30).toFixed(1)}l-4 -5h8z" fill="#fff"/></g>`;
       if (it.icon && it.icon !== "none" && isLightIt(it)) { const ipos = this._iconPos(it), q = P(ipos[0], ipos[1], ipos[2]), is = Number(it.iconSize) > 0 ? Number(it.iconSize) : 1; h += dot("icon", q[0] + 15 * is + 10, q[1], q[0], q[1], "#EF9F27"); }
       ov.innerHTML = h;
     }

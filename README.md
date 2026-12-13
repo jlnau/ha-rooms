@@ -248,3 +248,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.12
 - Clicking a light that sits against or inside furniture in the editor preview (for example an LED strip under a bulkhead) now picks the light instead of the cupboard in front of it, so it can be dragged (Shift = up and down).
+
+### 0.4.13
+- A green up/down handle appears above the selected item in the 3D preview. Drag it to move the item straight up or down (no Shift needed).
