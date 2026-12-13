@@ -220,3 +220,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ## 0.4.4
 
 - Daylight now comes in through windows and doors on the near walls (the ones the camera looks over, drawn only as a low edge). Before, only openings on the two back walls let any sky light in, so a room whose back-wall blinds were closed stayed dark even with a near-wall door wide open.
+
+## 0.4.5
+
+- Windows and doors with blinds on a near wall (the low edge nearest the camera) now show a pale blue tab along that edge. Tap it to open the blind controls for that opening, the same as tapping blinds on the back walls.

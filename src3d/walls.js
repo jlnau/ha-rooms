@@ -59,6 +59,15 @@ export function buildShell(room, B) {
         // the near walls are only drawn as a low edge so the room can be seen into
         const low = wbox(room, side, a, b, 0, 0.12, -0.04, 0, new THREE.MeshStandardMaterial({ color: "#A9A79E", roughness: 0.9 }), 0);
         low.castShadow = false; low.receiveShadow = true; group.add(low);
+        // where a window or door on this near wall has blinds, a pale tab on the edge opens their controls when tapped
+        holes.forEach(({ op, i }) => {
+          if (!(op.blinds || []).some((bl) => bl.entity)) return;
+          const t0 = Math.max(a, Math.min(op.from, op.to)), t1 = Math.min(b, Math.max(op.from, op.to)); if (t1 - t0 < 0.05) return;
+          const info = { ix: i, kind: "blind" };
+          const tab = wbox(room, side, t0 + 0.02, t1 - 0.02, 0, 0.17, -0.07, 0, new THREE.MeshStandardMaterial({ color: "#8FB3D9", roughness: 0.6 }), 0);
+          tab.castShadow = false; tab.userData.info = info; group.add(tab);
+          const hp = wallPlane(room, side, t0, t1, 0, 0.35, -0.02, new THREE.MeshBasicMaterial()); hp.visible = false; hp.userData.info = info; group.add(hp);
+        });
       }
     });
   });
