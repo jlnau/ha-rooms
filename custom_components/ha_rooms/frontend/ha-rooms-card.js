@@ -202,7 +202,7 @@
     });
     lay.innerHTML = (lines ? `<svg style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none">${lines}</svg>` : "") + html;
   };
-  HR.LIGHT_TYPES = ["glow", "panel", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
+  HR.LIGHT_TYPES = ["glow", "panel", "nanoleaf", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
 
   // ---------- Renderer ----------
   // ctx: { st(entityId) -> state object or null, view?: override }

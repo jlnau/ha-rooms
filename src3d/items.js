@@ -434,6 +434,28 @@ function wallLight(it, B, kind) {
 BUILD.glow = (it, B) => wallLight(it, B, "glow");
 BUILD.panel = (it, B) => wallLight(it, B, "panel");
 
+// Nanoleaf Canvas: square tiles laid out as in the room (`tiles`: [column, row] in tile steps, halves allowed), each tile showing four quarters. `size` is a tile's edge in metres,
+// `from` the wall position of the left edge (t), `top` the height of the top edge, `flip` makes columns run towards smaller t.
+BUILD.nanoleaf = (it, B) => {
+  const room = B.room, sz = num(it.size, 0.15), tiles = Array.isArray(it.tiles) && it.tiles.length ? it.tiles : [[0, 0]], flip = it.flip !== false && it.flip !== 0, T0 = num(it.from2 != null ? it.from2 : it.tstart, num(Math.max(it.from, it.to), 1)), zTop = num(it.top, Math.max(...(it.z || [2]))), g = new THREE.Group(), mats = [], gap = 0.006;
+  const minc = Math.min(...tiles.map((t) => t[0]));
+  tiles.forEach(([c, r]) => {
+    const m = new THREE.MeshStandardMaterial({ color: "#E7E5DC", roughness: 0.5, emissive: 0x000000 }); mats.push(m);
+    const xl = (c - minc) * sz, ta = flip ? T0 - xl : T0 + xl, tb = flip ? ta - sz : ta + sz, za = zTop - r * sz, zb = za - sz, h = sz / 2;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const q0 = flip ? ta - (i + 1) * h : ta + i * h, q1 = flip ? ta - i * h : ta + (i + 1) * h, w0 = za - (j + 1) * h, w1 = za - j * h;
+      g.add(wallPlane(room, it.side, Math.min(q0, q1) + gap / 2, Math.max(q0, q1) - gap / 2, w0 + gap / 2, w1 - gap / 2, 0.02, m));
+    }
+    void tb; void zb;
+  });
+  const t0 = Math.min(it.from, it.to), t1 = Math.max(it.from, it.to), z0 = Math.min(...it.z), z1 = Math.max(...it.z);
+  const hp = wallPlane(room, it.side, t0, t1, z0, z1, 0.03, new THREE.MeshBasicMaterial()); hp.visible = false; hp.userData.hitProxy = true; g.add(hp);
+  const ip = inward(it.side), inN = new THREE.Vector3(ip[0], 0, ip[1]), areas = [];
+  const area = new THREE.RectAreaLight(0xffffff, 0, Math.max(0.3, (t1 - t0) * 0.7), Math.max(0.3, (z1 - z0) * 0.7));
+  area.position.copy(wallPoint(room, it.side, (t0 + t1) / 2, (z0 + z1) / 2, 0.06)); area.lookAt(area.position.clone().add(inN)); g.add(area); areas.push(area);
+  return { obj: g, areaLights: areas, lights: [], spots: [], base: 9, baseArea: 1.6, update: (S) => { mats.forEach((m, i) => { const c = S.pal ? new THREE.Color(...S.pal[i % S.pal.length].map((v) => v / 255)) : S.col; if (S.on) { m.emissive.copy(c); m.emissiveIntensity = 0.4 + 1.3 * S.bright; m.color.copy(c.clone().lerp(new THREE.Color("#ffffff"), 0.5)); } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; m.color.set("#E7E5DC"); } }); } };
+};
+
 // LED strip between two 3D points. Mounted on a wall, on the floor, or hidden under furniture (only its glow shows).
 BUILD.strip = (it, B) => {
   const mount = it.mount, room = B.room;
@@ -463,4 +485,4 @@ BUILD.strip = (it, B) => {
   return { obj: g, areaLights: areas, baseArea: 2.2, update: (S) => { mats.forEach((m, i) => { const c = S.pal ? new THREE.Color(...S.pal[Math.floor((i / segs) * S.pal.length) % S.pal.length].map((v) => v / 255)) : S.col; if (S.on) { m.emissive.copy(c); m.emissiveIntensity = 0.5 + 2.2 * S.bright; m.color.copy(c); } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; m.color.set("#5F5E5A"); } }); if (S.on && S.pal) areas.forEach((al, i) => al.color.copy(new THREE.Color(...S.pal[i % S.pal.length].map((v) => v / 255)))); } };
 };
 
-export const LIGHT_TYPES = ["glow", "panel", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];
+export const LIGHT_TYPES = ["glow", "panel", "nanoleaf", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];

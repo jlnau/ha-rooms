@@ -203,3 +203,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ## 0.4.0
 
 - New **Glass display cabinet** (Detolf style) in the room editor: dark top and base, clear glass all round, glass shelves, and coloured bricks on the shelves and on top. Set its height, number of shelves, frame colour and the brick colours (`fill`).
+
+## 0.4.1
+
+- New **Nanoleaf Canvas tiles** light: square tiles laid out one by one on a wall (`tiles` as [column, row], half steps allowed, `size` in metres), each tile in four quarters, lit with the light's colours and effect palette.

@@ -21,6 +21,7 @@
     ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: [...AT, ["icon", "Icon design", "icon"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
     downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"], ["icon", "Icon design", "icon"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
+    nanoleaf: { label: "Nanoleaf Canvas tiles", icon: "mdi:view-grid-plus-outline", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.225), to: r2(W / 2 + 0.225), z: [1.2, 1.65], top: 1.65, size: 0.15, flip: false, tiles: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]].slice(0, 3) }) },
     panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
     glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
     strip: { label: "LED strip", icon: "mdi:led-strip-variant", light: true, fields: [["from.0", "Start: from west"], ["from.1", "Start: from north"], ["from.2", "Start: height"], ["to.0", "End: from west"], ["to.1", "End: from north"], ["to.2", "End: height"], ["mount", "Mounting", "mount"]], make: (W) => ({ from: [0.2, 0.05, 2.4], to: [r2(W - 0.2), 0.05, 2.4] }) },
@@ -44,7 +45,7 @@
     model: { label: "Furniture piece", icon: "mdi:sofa-single", xy: true, fields: [...XY, ["z0", "Off the floor"], ["h", "Height"], ["facing", "Front faces", "side"]], make: (W, D) => ({ x: [r2(W / 2 - 0.5), r2(W / 2 + 0.5)], y: [r2(D / 2 - 0.5), r2(D / 2 + 0.5)], h: 0.8, z0: 0, facing: "s" }) },
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
-  const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
+  const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "nanoleaf", "glow", "strip", "spot", "projector", "tetris", "tree"];
   const FURN_KEYS = ["couch", "lcouch", "table", "ldesk", "monitor", "bed", "fridge", "display", "car", "box", "rug", "plant", "tv"];
   const SWITCH_KEYS = ["fountain", "projector"];
   const LIGHT_SHOW = LIGHT_KEYS.filter((k) => k !== "projector");
