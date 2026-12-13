@@ -44,7 +44,7 @@ export function createRoom3D(container, opts = {}) {
     const dt = Math.min(0.1, (t - lastT) / 1000 || 0.016); lastT = t;
     if (rig) {
       animating = false;
-      rig.blinds.forEach((bd) => { if (bd.cur < 0) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } else if (Math.abs(bd.cur - bd.target) > 0.002) { const stp = (bd.live ? 0.4 : 0.05) * dt, dd = bd.target - bd.cur; bd.cur += Math.abs(dd) < stp ? dd : Math.sign(dd) * stp; setBlindDrop(bd, bd.cur); animating = true; } else if (bd.cur !== bd.target) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } });
+      rig.blinds.forEach((bd) => { if (bd.cur < 0) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } else if (Math.abs(bd.cur - bd.target) > 0.002) { const stp = (bd.live ? 0.2 : 0.025) * dt, dd = bd.target - bd.cur; bd.cur += Math.abs(dd) < stp ? dd : Math.sign(dd) * stp; setBlindDrop(bd, bd.cur); animating = true; } else if (bd.cur !== bd.target) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } });
       rig.ops.forEach((o) => { if (o.anim != null) { /* reserved for door swing animation */ } });
     }
     if (dirty || animating) { dirty = false; if (selBox) selBox.update(); renderer.render(scene, camera); }
