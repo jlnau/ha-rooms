@@ -207,3 +207,8 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ## 0.4.1
 
 - New **Nanoleaf Canvas tiles** light: square tiles laid out one by one on a wall (`tiles` as [column, row], half steps allowed, `size` in metres), each tile in four quarters, lit with the light's colours and effect palette.
+
+## 0.4.2
+
+- New furniture piece **Double bass** (`bass`): body, neck with fingerboard and scroll, bridge and endpin. Options: `at`, `h`, `facing`, `lean`, `color`.
+- Glass display cabinet gets `z0` (stand it on something), `top: false` (no bricks on top) and `posts: true` (a visible frame, for black metal cabinets and acrylic cases).

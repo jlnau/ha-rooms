@@ -118,6 +118,7 @@ const BUILD = {
     g.add(pbox([x0, x1], [y0, y1], [0.06, 0.1], frame, 0.004), pbox([x0, x1], [y0, y1], [h - 0.03, h], frame, 0.004));
     [[x0 + 0.02, y0 + 0.02], [x1 - 0.02, y0 + 0.02], [x0 + 0.02, y1 - 0.02], [x1 - 0.02, y1 - 0.02]].forEach(([px, py]) => g.add(pbox([px - 0.015, px + 0.015], [py - 0.015, py + 0.015], [0, 0.06], frame, 0.002)));
     const pane = (xr, yr, zr) => { const m = pbox(xr, yr, zr, glassM, 0); m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 3; } }); return m; };
+    if (it.posts) { const pw = 0.018; [[x0, y0], [x1 - pw, y0], [x0, y1 - pw], [x1 - pw, y1 - pw]].forEach(([px, py]) => g.add(pbox([px, px + pw], [py, py + pw], [0.1, h - 0.03], frame, 0.002))); const my = (y0 + y1) / 2; g.add(pbox([x1 - 0.018, x1], [my - 0.012, my + 0.012], [0.1, h - 0.03], frame, 0.002)); }
     g.add(pane([x0, x1], [y0, y0 + 0.004], [0.1, h - 0.03]), pane([x0, x1], [y1 - 0.004, y1], [0.1, h - 0.03]), pane([x0, x0 + 0.004], [y0, y1], [0.1, h - 0.03]), pane([x1 - 0.004, x1], [y0, y1], [0.1, h - 0.03]));
     const pal = Array.isArray(it.fill) && it.fill.length ? it.fill : ["#c0392b", "#2e86c1", "#f4d03f", "#27ae60", "#f5f5f0", "#e67e22", "#8e44ad", "#7f8c8d"];
     let seed = Math.floor((x0 * 977 + y0 * 619 + h * 31) * 1000) % 2147483647 || 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -137,7 +138,25 @@ const BUILD = {
       if (k > 0) g.add(pbox([x0 + 0.01, x1 - 0.01], [y0 + 0.01, y1 - 0.01], [lo + step * k - 0.004, lo + step * k + 0.004], new THREE.MeshStandardMaterial({ color: "#bcd3da", roughness: 0.1, transparent: true, opacity: 0.35, depthWrite: false }), 0));
       if (W > 0.1) fillShelf(zb, step - 0.03);
     }
-    if (W > 0.1) fillShelf(h, 0.18);
+    if (W > 0.1 && it.top !== false) fillShelf(h, 0.18);
+    g.position.y = num(it.z0, 0);
+    return { obj: g };
+  },
+  // A double bass standing on the floor: lower and upper bouts, waist, neck with fingerboard and scroll, bridge, tailpiece and endpin.
+  // at [x, y], h overall height (1.8), facing the way the front looks (e, s, w, n), lean degrees back toward its back, color the varnish.
+  bass(it) {
+    const [x, y] = it.at, h = Math.max(0.6, num(it.h, 1.8)), k = h / 1.8, g = new THREE.Group(); g.position.set(x, num(it.at[2], 0), y);
+    g.rotation.y = { e: 0, s: -Math.PI / 2, w: Math.PI, n: Math.PI / 2 }[it.facing || "e"] || 0;
+    const inner = new THREE.Group(); inner.rotation.z = (num(it.lean, 8) * Math.PI) / 180; inner.scale.setScalar(k); g.add(inner);
+    const wood = std(it.color || "#8a4a1c", { roughness: 0.32, metalness: 0.05 }), dark = std("#17140f", { roughness: 0.5 }), neckM = std(shadeHex(it.color || "#8a4a1c", 0.8), { roughness: 0.4 });
+    const ell = (cx, cy, rx, ry, rz, m) => { const e = shadow(new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m)); e.scale.set(rx, ry, rz); e.position.set(cx, cy, 0); inner.add(e); };
+    ell(0, 0.48, 0.115, 0.34, 0.27, wood); ell(0, 0.78, 0.105, 0.2, 0.17, wood); ell(0, 0.97, 0.1, 0.2, 0.21, wood);
+    const bx = (x0, x1, y0, y1, z0, z1, m) => { const b = shadow(new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m)); b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); inner.add(b); };
+    bx(-0.02, 0.03, 1.1, 1.72, -0.028, 0.028, neckM); bx(0.03, 0.055, 0.62, 1.68, -0.032, 0.032, dark); bx(-0.03, 0.04, 1.66, 1.78, -0.04, 0.04, neckM);
+    const sc = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), neckM)); sc.position.set(0.0, 1.8, 0); inner.add(sc);
+    bx(0.105, 0.135, 0.5, 0.56, -0.075, 0.075, std("#c9a56a", { roughness: 0.6 })); bx(0.112, 0.125, 0.2, 0.46, -0.035, 0.035, dark);
+    const pin = cyl(0.008, 0.008, 0.22, dark, 8); pin.position.set(0, 0.11, 0); inner.add(pin);
+    g.add(hit(0.5, h, 0.6, new THREE.Vector3(0, h / 2, 0)));
     return { obj: g };
   },
   couch(it) {
