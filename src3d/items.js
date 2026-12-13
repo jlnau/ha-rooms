@@ -544,7 +544,7 @@ BUILD.strip = (it, B) => {
   else if (mount === "floor") n = new THREE.Vector3(0, 1, 0);
   else if (mount === "under") n = new THREE.Vector3(0, -1, 0);
   else { const s = nearestSide(room, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ip = inward(s); n = new THREE.Vector3(ip[0], 0, ip[1]); }
-  const areas = [], nA = Math.max(1, Math.min(3, Math.round(len / 1.2)));
+  const areas = [], nOld = Math.max(1, Math.min(3, Math.round(len / 1.2))), nA = Math.max(nOld, Math.min(9, Math.round(len / 0.45))); // many short lights side by side, so a long strip glows as one continuous line
   for (let i = 0; i < nA; i++) {
     const w = len / nA, al = new THREE.RectAreaLight(0xffffff, 0, w, 0.18), c = A.clone().lerp(Bp, (i + 0.5) / nA).add(n.clone().multiplyScalar(0.04));
     al.position.copy(c); al.lookAt(c.clone().add(n));
@@ -553,7 +553,7 @@ BUILD.strip = (it, B) => {
     if (Math.abs(n.y) <= 0.9 && Math.abs(dir.y) < 0.5) { /* horizontal strip on a wall: width along x of the light = along the strip */ }
     g.add(al); areas.push(al);
   }
-  return { obj: g, areaLights: areas, baseArea: 2.2, update: (S) => { mats.forEach((m, i) => { const c = S.pal ? new THREE.Color(...S.pal[Math.floor((i / segs) * S.pal.length) % S.pal.length].map((v) => v / 255)) : S.col; if (S.on) { m.emissive.copy(c); m.emissiveIntensity = 0.5 + 2.2 * S.bright; m.color.copy(c); } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; m.color.set("#5F5E5A"); } }); if (S.on && S.pal) areas.forEach((al, i) => al.color.copy(new THREE.Color(...S.pal[i % S.pal.length].map((v) => v / 255)))); } };
+  return { obj: g, areaLights: areas, baseArea: 2.2 * nOld / nA, update: (S) => { mats.forEach((m, i) => { const c = S.pal ? new THREE.Color(...S.pal[Math.floor((i / segs) * S.pal.length) % S.pal.length].map((v) => v / 255)) : S.col; if (S.on) { m.emissive.copy(c); m.emissiveIntensity = 0.5 + 2.2 * S.bright; m.color.copy(c); } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; m.color.set("#5F5E5A"); } }); if (S.on && S.pal) areas.forEach((al, i) => al.color.copy(new THREE.Color(...S.pal[i % S.pal.length].map((v) => v / 255)))); } };
 };
 
 export const LIGHT_TYPES = ["glow", "panel", "nanoleaf", "floor_lamp", "table_lamp", "downlights", "ceiling", "pendant", "spot", "strip", "tetris", "tree", "projector"];

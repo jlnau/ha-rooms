@@ -251,3 +251,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.13
 - A green up/down handle appears above the selected item in the 3D preview. Drag it to move the item straight up or down (no Shift needed).
+
+### 0.4.14
+- A long LED strip now glows as one continuous line instead of three separate patches (up to nine overlapping lights along its length; total brightness unchanged).
