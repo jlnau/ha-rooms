@@ -164,3 +164,10 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 
 - Cards no longer show the old 2D drawing (from the earlier room card's data) while the rooms load: they stay empty until the real rooms arrive.
 - The 3D picture now always keeps the right shape (its height follows its width), and it waits until the card has a width before fitting the camera, so a view fitted too early can no longer come out stretched.
+
+## 0.3.0 – furniture library and wall light direction
+
+- **Add to the room** is now a side panel. Tab one has the lights and basic shapes; tab two is a furniture library of 165 models (Kenney Furniture Kit and Household Goods, both CC0) with picture tiles, categories and search. Tap a piece to drop it in the middle of the room, then drag and resize it in the floor plan or the 3D preview.
+- Library pieces have a height, a height off the floor, a side they face, and (for the Kenney pieces) a colour picker for each named colour of the model.
+- Wall lights (backlight and panel) have a **Light shines** setting: out from the wall, downwards only (recessed stair lights), upwards only, or all round. The light starts where it sits on the wall, and can be dragged up and down its wall in the preview.
+- `tools/build_model_index.py` and `tools/thumbs.py` rebuild `models/index.json` and the tile pictures.

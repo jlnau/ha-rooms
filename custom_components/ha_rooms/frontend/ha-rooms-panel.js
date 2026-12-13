@@ -14,14 +14,15 @@
   const XY = [["x.0", "West edge"], ["x.1", "East edge"], ["y.0", "North edge"], ["y.1", "South edge"]];
   const AT = [["at.0", "From west wall"], ["at.1", "From north wall"]];
   const WALL = [["side", "Wall", "side"], ["from", "Starts at"], ["to", "Ends at"], ["z.0", "Bottom height"], ["z.1", "Top height"]];
+  const WALL_LIGHT = [...WALL, ["dir", "Light shines", "dir"]];
   const CATALOGUE = {
     floor_lamp: { label: "Floor lamp", icon: "mdi:floor-lamp", light: true, fields: [...AT, ["h", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], h: 1.55 }) },
     table_lamp: { label: "Table lamp", icon: "mdi:lamp", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.75] }) },
     ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: [...AT, ["icon", "Icon design", "icon"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
     downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"], ["icon", "Icon design", "icon"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
-    panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
-    glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
+    panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
+    glow: { label: "Wall backlight", icon: "mdi:wall-sconce-flat", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.2), to: r2(W / 2 + 0.2), z: [0.8, 1.8] }) },
     strip: { label: "LED strip", icon: "mdi:led-strip-variant", light: true, fields: [["from.0", "Start: from west"], ["from.1", "Start: from north"], ["from.2", "Start: height"], ["to.0", "End: from west"], ["to.1", "End: from north"], ["to.2", "End: height"], ["mount", "Mounting", "mount"]], make: (W) => ({ from: [0.2, 0.05, 2.4], to: [r2(W - 0.2), 0.05, 2.4] }) },
     spot: { label: "Spotlight", icon: "mdi:spotlight-beam", light: true, fields: [...AT, ["at.2", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 2.2] }) },
     projector: { label: "Star projector", icon: "mdi:star-four-points", light: true, fields: AT, make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
@@ -39,6 +40,7 @@
     rug: { label: "Rug", icon: "mdi:rug", xy: true, fields: [...XY, ["color", "Colour", "color"]], make: (W, D) => ({ x: [r2(W / 2 - 1), r2(W / 2 + 1)], y: [r2(D / 2 - 0.7), r2(D / 2 + 0.7)], color: "#AFA9EC" }) },
     fountain: { label: "Plant water feature", icon: "mdi:fountain", device: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], name: "Plant water feature" }) },
     plant: { label: "Plant", icon: "mdi:sprout", fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    model: { label: "Furniture piece", icon: "mdi:sofa-single", xy: true, fields: [...XY, ["z0", "Off the floor"], ["h", "Height"], ["facing", "Front faces", "side"]], make: (W, D) => ({ x: [r2(W / 2 - 0.5), r2(W / 2 + 0.5)], y: [r2(D / 2 - 0.5), r2(D / 2 + 0.5)], h: 0.8, z0: 0, facing: "s" }) },
     tv: { label: "TV", icon: "mdi:television", wall: true, fields: WALL, make: (W) => ({ side: "n", from: r2(W / 2 - 0.75), to: r2(W / 2 + 0.75), z: [0.9, 1.75] }) },
   };
   const LIGHT_KEYS = ["floor_lamp", "table_lamp", "ceiling", "downlights", "pendant", "panel", "glow", "strip", "spot", "projector", "tetris", "tree"];
@@ -70,6 +72,7 @@
       this._onUpdate = () => { if (this._mode === "list") this._render(); else this._renderPreviewOnly(); };
       this.shadowRoot.addEventListener("click", (e) => this._click(e));
       this.shadowRoot.addEventListener("change", (e) => this._change(e));
+      this.shadowRoot.addEventListener("input", (e) => { const t = e.target; if (t && t.dataset && t.dataset.pq != null) { this._pickQ = t.value; this._renderPickGrid(); } });
       this.shadowRoot.addEventListener("pointerdown", (e) => this._down(e));
       this.shadowRoot.addEventListener("pointermove", (e) => this._tip(e));
       this.shadowRoot.addEventListener("pointerleave", () => this._tipHide());
@@ -160,6 +163,15 @@
         .card h3{margin:0 0 10px;font-size:15px;font-weight:500}
         .addbtn{width:100%;font-size:15px;padding:10px 14px}
         .pal{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+        .drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,100%);z-index:60;background:var(--card-background-color,#fff);color:var(--primary-text-color);box-shadow:-6px 0 24px rgba(0,0,0,.35);display:flex;flex-direction:column}
+        .dhead{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 4px}.dhead h2{margin:0;font-size:18px;font-weight:500}
+        .drawer .tabs{display:flex;gap:6px;padding:6px 12px}.drawer .tabs button{flex:1}
+        .drawer *{box-sizing:border-box}.drawer .psearch{display:block;width:calc(100% - 24px);margin:4px 12px;padding:8px 10px;font-size:14px;border-radius:8px;border:1px solid var(--divider-color,#888);background:var(--secondary-background-color);color:inherit}
+        .drawer .chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 12px}.drawer .chips button{font-size:12px;padding:3px 9px;border-radius:14px}
+        .dbody{flex:1;overflow:auto;padding:6px 12px}
+        .dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+        .tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;font-size:12px;border-radius:10px;text-align:center;line-height:1.2;background:var(--secondary-background-color)}
+        .tile img{width:84px;height:84px;object-fit:contain;pointer-events:none}
         #tip{position:fixed;z-index:99999;pointer-events:none;display:none;background:#1c1c1e;color:#fff;border:1px solid #555;border-radius:6px;padding:4px 9px;font-size:12px;line-height:1.35;box-shadow:0 2px 8px #0008;max-width:260px}
         #tip small{display:block;opacity:.65;font-size:10.5px}
         #prev [data-ix]{cursor:grab;touch-action:none}
@@ -594,6 +606,7 @@
         }
         if (kind === "corner") return `<label class="f">${label}<select data-item="${path}">${[["nw", "North-west corner"], ["ne", "North-east corner"], ["se", "South-east corner"], ["sw", "South-west corner"]].map(([k, n]) => `<option value="${k}" ${(v || "nw") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "side") return `<label class="f">${label}<select data-item="${path}">${Object.entries(SIDES).map(([k, n]) => `<option value="${k}" ${v === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+        if (kind === "dir") return `<label class="f wide">${label}<select data-item="${path}">${[["", it.lit ? "Towards the area chosen below" : "Out from the wall"], ["out", "Out from the wall"], ["down", "Downwards only (recessed stair light)"], ["up", "Upwards only"], ["all", "All round (360°)"]].map(([k, n]) => `<option value="${k}" ${(v || "") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><div class="hint wide">The light shines from where it sits on the wall. Drag it up or down its wall in the preview.</div>`;
         if (kind === "inches") return `<label class="f">${label}<select data-item="${path}">${MON_SIZES.map((n) => `<option value="${n}" ${Number(v || 27) === n ? "selected" : ""}>${n}"</option>`).join("")}</select></label>`;
         if (kind === "aspect") return `<label class="f">${label}<select data-item="${path}">${[["16:9", "16:9 (standard)"], ["16:10", "16:10"], ["21:9", "21:9 ultrawide"], ["32:9", "32:9 super ultrawide"], ["4:3", "4:3"]].map(([k, n]) => `<option value="${k}" ${(v || "16:9") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
         if (kind === "orient") return `<label class="f">${label}<select data-item="${path}">${[["landscape", "Landscape"], ["portrait", "Portrait"]].map(([k, n]) => `<option value="${k}" ${(v || "landscape") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -622,7 +635,7 @@
           ${it.type === "tv" ? `<div class="f wide"><div class="lbl">Show what is playing from these media players (the first one that is playing wins)</div>${(it.media || []).map((e, j) => `<div class="row"><input list="mplayers" data-item="media.${j}" value="${esc(e || "")}" placeholder="media_player.example"><button data-a="delmedia" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addmedia">+ Add a media player</button></div>` : ""}
           ${isLight && it.type !== "downlights" || isLight ? `<div class="f wide"><div class="lbl">More bulbs in this light (the room shines in all their colours)</div>${(it.entities || []).map((e, j) => `<div class="row"><input list="ents" data-item="entities.${j}" value="${esc(e || "")}" placeholder="light.example"><button data-a="delbulb" data-k="${j}" title="Remove">✕</button></div>`).join("")}<button data-a="addbulb">+ Add another bulb</button></div>` : ""}
           ${fieldHtml}
-        </div>${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
+        </div>${(() => { if (it.type !== "model") return ""; if (!this._models) { this._loadModels(); return ""; } const info = this._models.find((m) => m.id === it.model), mats = ((info && info.mats) || []).filter((m) => m.name && m.name !== "_defaultMat"); if (!mats.length) return `<div class="hint">This model has its own painted textures, so its colours can't be changed.</div>`; return `<div class="lbl">Colours</div><div class="fields">${mats.map((m) => `<label class="f">${esc(m.name)}<input type="color" data-item="colors.${esc(m.name)}" value="${(it.colors || {})[m.name] || m.color}"></label>`).join("")}</div><div class="acts"><button data-a="colreset">Original colours</button></div>`; })()}${pts}${litHtml}${isLight ? `<div class="lbl">Colour of the light</div>${(() => { const man = /^#[0-9a-f]{6}$/i.test(it.tint || ""); return `<div class="acts"><select data-colmode><option value="auto" ${man ? "" : "selected"}>Automatic: what the light is actually set to</option><option value="manual" ${man ? "selected" : ""}>Manual: always this colour</option></select>${man ? `<input type="color" data-item="tint" value="${it.tint}" title="Pick a colour">` : ""}</div>`; })()}` : ""}
         <div class="acts"><button data-a="desel">Done</button>${it.x || it.side || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot">↻ Rotate 90°</button>` : ""}${it.x || it.type === "monitor" || (Array.isArray(it.from) && it.to) ? `<button data-a="rot45">↻ 45°</button>` : ""}<button data-a="dup">Duplicate</button><button class="danger" data-a="delitem">Remove</button></div>`;
       this._wireIconPicker(el, it);
       if (String(it.icon || "").startsWith("mdi:")) this._loadIconPicker();
@@ -716,6 +729,10 @@
             const px = (a) => (wx ? x0 + a : x1 - a), py = (a) => (wy ? y0 + a : y1 - a);
             const pts = [[0, 0], [Wd, 0], [Wd, d], [d, d], [d, Hd], [0, Hd]].map(([a, b]) => `${px(a)},${py(b)}`).join(" ");
             shape = `<rect x="${x0}" y="${y0}" width="${Wd}" height="${Hd}" fill="transparent" stroke="${stroke}" stroke-width="${sw}" stroke-dasharray=".05 .05" stroke-opacity=".45"/><polygon points="${pts}" fill="${it.color || "#888780"}" fill-opacity=".85" stroke="${stroke}" stroke-width="${sw}"/>`;
+          }
+          if (it.type === "model") {
+            const f = it.facing || "s", cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, k = Math.min(0.14, (x1 - x0) / 3, (y1 - y0) / 3), P = { s: [cx, y1], n: [cx, y0], e: [x1, cy], w: [x0, cy] }[f] || [cx, y1], dx = f === "e" ? -1 : f === "w" ? 1 : 0, dy = f === "s" ? -1 : f === "n" ? 1 : 0;
+            shape += `<polygon points="${P[0]},${P[1]} ${P[0] + dx * k + dy * k},${P[1] + dy * k + dx * k} ${P[0] + dx * k - dy * k},${P[1] + dy * k - dx * k}" fill="${stroke}" opacity=".7" pointer-events="none"/>`;
           }
           if (it.type === "car") {
             // Top-down car: drawn nose-down in its own space, then turned so the nose points to `front`.
@@ -1090,6 +1107,20 @@
           this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
           return;
         }
+        case "ptab": this._pickTab = b.dataset.t; return this._renderPick();
+        case "pcat": this._pickCat = b.dataset.c; return this._renderPick();
+        case "addmodel": {
+          const m = (this._models || []).find((x) => x.id === b.dataset.m);
+          if (!m) return;
+          const W = Number(rm.size[0]), D = Number(rm.size[1]), RH = Number(rm.height || 2.7), k = Math.min(1, (W - 0.1) / m.w, (D - 0.1) / m.d);
+          const w = r2(m.w * k), d = r2(m.d * k), h = r2(m.h * k), cx = W / 2, cy = D / 2;
+          const it = { type: "model", model: m.id, name: m.name, x: [r2(cx - w / 2), r2(cx + w / 2)], y: [r2(cy - d / 2), r2(cy + d / 2)], h, z0: /ceiling|fan/i.test(m.id) ? r2(Math.max(0, RH - h)) : 0, facing: "s" };
+          rm.items.push(it);
+          this._sel = rm.items.length - 1; this._selPt = null; this._dirty = true;
+          this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
+          return;
+        }
+        case "colreset": { const it = rm.items[this._sel]; delete it.colors; this._dirty = true; this._renderPreviewOnly(); return this._renderProps(); }
         case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); return this._renderProps();
         case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
@@ -1312,6 +1343,7 @@
         if (it.corner) it.corner = { nw: "ne", ne: "se", se: "sw", sw: "nw" }[it.corner];
         if (it.head) it.head = cw[it.head];
         if (it.front) it.front = cw[it.front];
+        if (it.facing) it.facing = cw[it.facing];
       } else if (Array.isArray(it.from) && Array.isArray(it.to)) {
         // A free strip turns about its middle.
         const a = ((deg || 90) * Math.PI) / 180, cx = (it.from[0] + it.to[0]) / 2, cy = (it.from[1] + it.to[1]) / 2;
@@ -1419,13 +1451,39 @@
       }
       return `<div id="dlg"><div class="ov"><div class="dlg"><h2>Add ${esc(room.name)} to a dashboard</h2>${body}</div></div></div>`;
     }
+    // The "Add to the room" side panel: lights and switches, or the furniture library (search, categories, picture tiles).
+    async _loadModels() {
+      if (this._models || this._modelsLoading) return;
+      this._modelsLoading = true;
+      try { this._models = await (await fetch("/ha_rooms_static/models/index.json")).json(); } catch (_) { this._models = []; }
+      this._modelsLoading = false;
+      if (this._pick) this._renderPick();
+      if (this._sel != null && this._edit && (this._edit.room.items[this._sel] || {}).type === "model") this._renderProps();
+    }
+    _pickGridHtml() {
+      const esc = this.HR.esc, tab = this._pickTab || "things";
+      if (tab === "things") {
+        const grp = (title, keys) => `<div class="lbl">${title}</div><div class="pal">${keys.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>`;
+        return grp("Lights", LIGHT_SHOW) + grp("Switches", SWITCH_KEYS) + grp("Basic shapes", FURN_KEYS.filter((k) => k !== "model"));
+      }
+      if (!this._models) return `<div class="hint">Loading the furniture…</div>`;
+      const q = (this._pickQ || "").trim().toLowerCase(), cat = this._pickCat || "";
+      const list = this._models.filter((m) => (!cat || m.cat === cat) && (!q || m.name.toLowerCase().includes(q) || m.cat.toLowerCase().includes(q)));
+      if (!list.length) return `<div class="hint">Nothing matches.</div>`;
+      return `<div class="dgrid">${list.map((m) => `<button class="tile" data-a="addmodel" data-m="${esc(m.id)}" title="${esc(m.name)}"><img loading="lazy" src="/ha_rooms_static/models/thumbs/${esc(m.id.split("/")[1])}.png" alt=""><span>${esc(m.name)}</span></button>`).join("")}</div>`;
+    }
     _pickHtml() {
       if (!this._pick) return `<div id="pick"></div>`;
-      const grp = (title, keys) => `<div class="lbl">${title}</div><div class="pal">${keys.map((k) => `<button data-a="additem" data-t="${k}"><ha-icon icon="${CATALOGUE[k].icon}"></ha-icon>${CATALOGUE[k].label}</button>`).join("")}</div>`;
-      return `<div id="pick"><div class="ov" data-a="pick-close"><div class="dlg" style="width:min(560px,100%)"><h2>Add to the room</h2>
-        ${grp("Lights", LIGHT_SHOW)}${grp("Switches", SWITCH_KEYS)}${grp("Furniture and things", FURN_KEYS)}
-        <div class="acts"><button data-a="pick-close">Cancel</button></div></div></div></div>`;
+      const tab = this._pickTab || "things";
+      if (tab === "furniture" && !this._models) this._loadModels();
+      const cats = this._models ? [...new Set(this._models.map((m) => m.cat))].sort() : [];
+      return `<div id="pick"><aside class="drawer"><div class="dhead"><h2>Add to the room</h2><button class="icon" data-a="pick-close" title="Close">✕</button></div>
+        <div class="tabs"><button data-a="ptab" data-t="things" class="${tab === "things" ? "pri" : ""}">Lights and shapes</button><button data-a="ptab" data-t="furniture" class="${tab === "furniture" ? "pri" : ""}">Furniture library</button></div>
+        ${tab === "furniture" ? `<input type="search" class="psearch" data-pq placeholder="Search furniture (sofa, bed, lamp…)" value="${this.HR.esc(this._pickQ || "")}"><div class="chips"><button data-a="pcat" data-c="" class="${this._pickCat ? "" : "pri"}">All</button>${cats.map((c) => `<button data-a="pcat" data-c="${this.HR.esc(c)}" class="${this._pickCat === c ? "pri" : ""}">${this.HR.esc(c)}</button>`).join("")}</div>` : ""}
+        <div id="pgrid" class="dbody">${this._pickGridHtml()}</div>
+        <div class="hint" style="padding:8px 12px">Tap a piece to add it to the middle of the room, then drag it into place. You can keep adding more.</div></aside></div>`;
     }
+    _renderPickGrid() { const g = this.shadowRoot.getElementById("pgrid"); if (g) g.innerHTML = this._pickGridHtml(); }
     _renderPick() {
       const el = this.shadowRoot.getElementById("pick");
       if (el) el.outerHTML = this._pickHtml(); else this._render();

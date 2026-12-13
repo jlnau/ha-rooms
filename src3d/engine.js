@@ -44,7 +44,7 @@ export function createRoom3D(container, opts = {}) {
       rig.blinds.forEach((bd) => { if (bd.cur < 0) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } else if (Math.abs(bd.cur - bd.target) > 0.002) { bd.cur += (bd.target - bd.cur) * Math.min(1, dt * 3.5); setBlindDrop(bd, bd.cur); animating = true; } else if (bd.cur !== bd.target) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } });
       rig.ops.forEach((o) => { if (o.anim != null) { /* reserved for door swing animation */ } });
     }
-    if (dirty || animating) { dirty = false; renderer.render(scene, camera); }
+    if (dirty || animating) { dirty = false; if (selBox) selBox.update(); renderer.render(scene, camera); }
     if (animating) raf = requestAnimationFrame(frame);
   }
 
@@ -62,7 +62,7 @@ export function createRoom3D(container, opts = {}) {
     const view = VIEWS.includes(ctx.view) ? ctx.view : VIEWS.includes(r.view) ? r.view : "nw";
     room = { ...r, W, D, H, view };
     const root = new THREE.Group(); scene.add(root);
-    const B = { room, W, D, H, view };
+    const B = { room, W, D, H, view, request };
     // floor
     const fl = floorTexture(room.floor || "#D3C3A5", W, D, !!r.outdoor);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: fl, roughness: r.outdoor ? 0.95 : 0.55, metalness: 0 }));
@@ -99,7 +99,7 @@ export function createRoom3D(container, opts = {}) {
   function rebuildItem(i, it) {
     const k = rig.items.findIndex((b) => b.ix === i);
     if (k >= 0) { const old = rig.items[k]; rig.root.remove(old.root); old.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); rig.items.splice(k, 1); }
-    const b = makeItem(it, i, { room, W: rig.W, D: rig.D, H: rig.H, view: rig.view }, rig.root);
+    const b = makeItem(it, i, { room, W: rig.W, D: rig.D, H: rig.H, view: rig.view, request }, rig.root);
     if (b) rig.items.push(b);
   }
 

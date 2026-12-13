@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>thumbs</title>
+<script type="importmap">{"imports":{"three":"/src3d/node_modules/three/build/three.module.js","three/addons/":"/src3d/node_modules/three/examples/jsm/"}}</script>
+<canvas id="c" width="192" height="192"></canvas>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const idx = await fetch("/custom_components/ha_rooms/frontend/models/index.json").then((r) => r.json());
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(192, 192, false); r.setClearColor(0x000000, 0); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
+const dl = new THREE.DirectionalLight(0xffffff, 2.4); dl.position.set(2, 4, 3); sc.add(dl);
+const cam = new THREE.PerspectiveCamera(28, 1, 0.01, 100), L = new GLTFLoader();
+window.thumb = async (id) => {
+  const g = await L.loadAsync(`/custom_components/ha_rooms/frontend/models/${id}.glb`);
+  const o = g.scene; sc.add(o);
+  const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), rad = s.length() / 2;
+  cam.position.copy(c).add(new THREE.Vector3(0.9, 0.75, 1.15).normalize().multiplyScalar(rad / Math.sin((cam.fov * Math.PI) / 360) * 1.05)); cam.lookAt(c);
+  r.render(sc, cam); const url = r.domElement.toDataURL("image/png"); sc.remove(o); return url;
+};
+window.ids = idx.map((m) => m.id); window.ready = true;
+</script>

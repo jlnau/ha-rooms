@@ -61,6 +61,38 @@ export function buildItem(it, B) {
 }
 
 const BUILD = {
+  // A piece from the furniture library (Kenney Furniture Kit, Household Goods): fitted into the footprint (x, y), standing `z0` off the floor, `h` tall,
+  // its front turned to `facing`, with its named colours replaced by it.colors. A faint box shows while the model file loads.
+  model(it, B) {
+    const g = new THREE.Group(), [x0, x1] = ext(it.x), [y0, y1] = ext(it.y), z0 = num(it.z0, 0), w = Math.max(0.02, x1 - x0), d = Math.max(0.02, y1 - y0), h = Math.max(0.02, num(it.h, 0.8));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const ghost = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: "#B4B2A9", transparent: true, opacity: 0.3, roughness: 1 }));
+    ghost.position.set(cx, z0 + h / 2, cy); g.add(ghost);
+    if (!it.model) return { obj: g };
+    loadModel(it.model + ".glb").then((obj) => {
+      if (!obj) return;
+      g.remove(ghost);
+      const ang = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0, inner = new THREE.Group();
+      inner.add(obj); inner.rotation.y = ang; inner.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(inner), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      const fit = new THREE.Group(); fit.add(inner);
+      const sx = w / Math.max(1e-4, size.x), sy = h / Math.max(1e-4, size.y), sz = d / Math.max(1e-4, size.z);
+      fit.scale.set(sx, sy, sz); fit.position.set(cx - sx * c.x, z0 - sy * box.min.y, cy - sz * c.z);
+      const cols = it.colors || {};
+      obj.traverse((m) => {
+        if (!m.isMesh) return;
+        m.castShadow = true; m.receiveShadow = true;
+        m.material = m.material.clone();
+        const hex = cols[m.material.name] || (!Object.keys(cols).length && /^#[0-9a-f]{6}$/i.test(it.color || "") ? it.color : null);
+        if (hex && /^#[0-9a-f]{6}$/i.test(hex)) m.material.color.set(hex);
+        m.material.roughness = Math.max(0.55, m.material.roughness || 0); m.material.metalness = Math.min(0.15, m.material.metalness || 0);
+      });
+      g.add(fit);
+      fit.traverse((o) => { Object.assign(o.userData, { ix: g.userData.ix, entity: g.userData.entity, es: g.userData.es, name: g.userData.name }); });
+      if (B && B.request) B.request();
+    });
+    return { obj: g };
+  },
   box(it) {
     const mat = std(it.color || "#B4B2A9", { roughness: 0.7 });
     return { obj: pbox(it.x, it.y, it.z, mat, 0.02) };
@@ -345,10 +377,24 @@ function wallLight(it, B, kind) {
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { const m = new THREE.MeshStandardMaterial({ color: "#E7E5DC", roughness: 0.5, emissive: 0x000000 }); mats.push(m); g.add(wallPlane(room, it.side, t0 + i * cw + gap, t0 + (i + 1) * cw - gap, z0 + j * ch + gap, z0 + (j + 1) * ch - gap, 0.022, m)); }
     const hp = wallPlane(room, it.side, t0, t1, z0, z1, 0.03, new THREE.MeshBasicMaterial()); hp.visible = false; hp.userData.hitProxy = true; g.add(hp);
   }
-  const ip = inward(it.side), area = new THREE.RectAreaLight(0xffffff, 0, Math.max(0.2, (t1 - t0) * (kind === "glow" ? 1.4 : 1)), Math.max(0.2, (z1 - z0) * (kind === "glow" ? 1.4 : 1)));
-  area.position.copy(wallPoint(room, it.side, (t0 + t1) / 2, (z0 + z1) / 2, 0.06)); area.lookAt(area.position.clone().add(new THREE.Vector3(ip[0], 0, ip[1]))); g.add(area);
-  const pw = kind === "glow" ? 1.0 : 1.6;
-  return { obj: g, areaLights: [area], baseArea: pw, update: (S) => { mats.forEach((m, i) => { const c = S.pal ? new THREE.Color(...S.pal[i % S.pal.length].map((v) => v / 255)) : S.col; if (S.on) { m.emissive.copy(c); m.emissiveIntensity = 0.4 + 1.3 * S.bright; m.color.copy(kind === "panel" ? c.clone().lerp(new THREE.Color("#ffffff"), 0.5) : m.color); } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; if (kind === "panel") m.color.set("#E7E5DC"); } }); } };
+  // Which way the light shines from where it sits on the wall: out from the wall (default), down only, up only, or all round.
+  const ip = inward(it.side), mode = it.dir || (it.lit ? "spot" : "out"), pos = wallPoint(room, it.side, (t0 + t1) / 2, (z0 + z1) / 2, 0.08);
+  const inN = new THREE.Vector3(ip[0], 0, ip[1]), lights = [], spots = [], areas = [];
+  if (mode === "out") {
+    const area = new THREE.RectAreaLight(0xffffff, 0, Math.max(0.2, (t1 - t0) * (kind === "glow" ? 1.4 : 1)), Math.max(0.2, (z1 - z0) * (kind === "glow" ? 1.4 : 1)));
+    area.position.copy(wallPoint(room, it.side, (t0 + t1) / 2, (z0 + z1) / 2, 0.06)); area.lookAt(area.position.clone().add(inN)); g.add(area); areas.push(area);
+  } else if (mode === "all") {
+    const pl = new THREE.PointLight(0xffe0b0, 0, 8, 1.6); pl.position.copy(pos).addScaledVector(inN, 0.1); g.add(pl); lights.push(pl);
+  } else {
+    const down = mode !== "up", sp = new THREE.SpotLight(0xffe0b0, 0, 9, mode === "spot" ? Math.PI / 4 : Math.PI / 2.3, 0.9, 1.4);
+    sp.position.copy(pos).addScaledVector(inN, 0.04);
+    sp.target.position.copy(pos).addScaledVector(inN, 0.25).add(new THREE.Vector3(0, down ? -1 : 1, 0));
+    g.add(sp, sp.target); lights.push(sp); spots.push(sp);
+  }
+  const aw = Math.max(0.2, (t1 - t0) * (kind === "glow" ? 1.4 : 1)) * Math.max(0.2, (z1 - z0) * (kind === "glow" ? 1.4 : 1)); // a small light still lights its wall
+  const pw = (kind === "glow" ? 1.0 : 1.6) * Math.min(8, Math.max(1, 0.35 / aw));
+  const spotBase = mode === "all" ? 5 : 9;
+  return { obj: g, areaLights: areas, lights, spots, base: spotBase, baseArea: pw, update: (S) => { mats.forEach((m, i) => { const c = S.pal ? new THREE.Color(...S.pal[i % S.pal.length].map((v) => v / 255)) : S.col; if (S.on) { m.emissive.copy(c); m.emissiveIntensity = 0.4 + 1.3 * S.bright; m.color.copy(kind === "panel" ? c.clone().lerp(new THREE.Color("#ffffff"), 0.5) : m.color); } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; if (kind === "panel") m.color.set("#E7E5DC"); } }); } };
 }
 BUILD.glow = (it, B) => wallLight(it, B, "glow");
 BUILD.panel = (it, B) => wallLight(it, B, "panel");
