@@ -287,7 +287,7 @@ export function createRoom3D(container, opts = {}) {
     return raycaster.ray.intersectPlane(plane, p) ? [p.x, p.z] : null;
   }
   // Where a plan point shows on the canvas (CSS pixels from its top-left corner).
-  function project(x, y, z = 0) { const v = V(x, y, z).project(camera), r = canvas.getBoundingClientRect(); return [((v.x + 1) / 2) * r.width, ((1 - v.y) / 2) * r.height]; }
+  function project(x, y, z = 0) { camera.updateMatrixWorld(); camera.updateProjectionMatrix(); const v = V(x, y, z).project(camera), r = canvas.getBoundingClientRect(); return [((v.x + 1) / 2) * r.width, ((1 - v.y) / 2) * r.height]; }
 
   // Outline the item picked in the editor.
   let selBox = null, selIx = null;

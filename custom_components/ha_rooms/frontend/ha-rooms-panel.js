@@ -479,8 +479,8 @@
       el.querySelector("#h3").textContent = `${on} of ${lights.length} lights on right now`;
       this._zpx3();
       this._handles3d();
-      this._r3.onFit = () => { this._zpx3(); this._handles3d(); this.HR.iconMarks3d(this._r3, this._edit.room, (e) => this._st(e), this._v3box); };
-      this.HR.iconMarks3d(this._r3, rm, (e) => this._st(e), this._v3box);
+      this._r3.onFit = () => { this._zpx3(); this._handles3d(); this.HR.iconMarks3d(this._r3, this._edit.room, (e) => this._st(e), this._v3box, true); };
+      this.HR.iconMarks3d(this._r3, rm, (e) => this._st(e), this._v3box, true);
     }
     // Pixels per metre going straight up, near the middle of the room (for Shift-dragging things up and down).
     _zpx3() {

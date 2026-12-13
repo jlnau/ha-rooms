@@ -166,7 +166,7 @@
   };
 
   // Item icons for the 3D view: round tappable markers laid over the canvas where the light is.
-  HR.iconMarks3d = (r3, room, st, host) => {
+  HR.iconMarks3d = (r3, room, st, host, showLines) => {
     let lay = host.querySelector(":scope > .icons3d");
     if (!lay) { lay = document.createElement("div"); lay.className = "icons3d"; lay.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;overflow:hidden"; host.appendChild(lay); }
     let lines = "";
@@ -187,7 +187,7 @@
       const own = (it.side && it.from != null) || Array.isArray(it.from) || Array.isArray(it.iconAt), isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (own ? 1 : Number(it.scale) > 0 ? Number(it.scale) : 1), px = 30 * isz;
       // The icon can be moved away from its light (iconAt); a thin line then joins the two.
       const ia = Array.isArray(it.iconAt) && it.iconAt.length >= 2 ? [Number(it.iconAt[0]), Number(it.iconAt[1]), Number(it.iconAt[2] != null ? it.iconAt[2] : (pts[0] ? pts[0][2] : 1))] : null;
-      if (ia && pts.length) { const a0 = r3.project(pts[0][0], pts[0][1], pts[0][2]), a1 = r3.project(ia[0], ia[1], ia[2]); lines += `<line x1="${a0[0].toFixed(1)}" y1="${a0[1].toFixed(1)}" x2="${a1[0].toFixed(1)}" y2="${a1[1].toFixed(1)}" stroke="rgba(239,159,39,.9)" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="${a0[0].toFixed(1)}" cy="${a0[1].toFixed(1)}" r="3" fill="rgba(239,159,39,.95)"/>`; }
+      if (showLines && ia && pts.length) { const a0 = r3.project(pts[0][0], pts[0][1], pts[0][2]), a1 = r3.project(ia[0], ia[1], ia[2]); lines += `<line x1="${a0[0].toFixed(1)}" y1="${a0[1].toFixed(1)}" x2="${a1[0].toFixed(1)}" y2="${a1[1].toFixed(1)}" stroke="rgba(239,159,39,.9)" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="${a0[0].toFixed(1)}" cy="${a0[1].toFixed(1)}" r="3" fill="rgba(239,159,39,.95)"/>`; }
       (ia ? [ia] : pts).forEach((q) => {
         const [x, y] = r3.project(q[0], q[1], q[2]);
         html += `<div data-ix="${ix}" data-icon="1" data-e="${esc(it.entity)}" data-es="${esc(es.join(","))}" data-n="${esc(it.name || it.entity)}" style="position:absolute;left:${(x - px / 2).toFixed(1)}px;top:${(y - px / 2).toFixed(1)}px;width:${px}px;height:${px}px;border-radius:50%;pointer-events:auto;cursor:pointer;background:${on ? col : "#05070f"};background:color-mix(in srgb, ${on ? col : "#05070f"} ${on ? 35 : 55}%, transparent);border:1px solid rgba(230,227,216,.6);box-sizing:border-box;touch-action:none"><svg viewBox="-20 -20 40 40" width="${px}" height="${px}" style="display:block;pointer-events:none">${HR.bulb(0, 0, 17, `i3${ix}x${n++}`, on, it.icon)}</svg></div>`;

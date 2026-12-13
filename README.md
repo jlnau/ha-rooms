@@ -182,3 +182,8 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 - Icons on wall lights fitted to a nib wall or cupboard face now sit on that wall (they used to jump to the room's outer wall and could end up in a corner of the view).
 - The icon of a light can be moved away from the light (`iconAt`): select the light, then drag its icon in the preview (Shift for up and down) or the orange dot on the floor plan. A dashed line joins the icon to its light in the preview, on the plan and on the dashboard card.
 - The icon's size is its own (`iconSize`), with a handle in the preview and on the plan; the light's size no longer changes it on wall lights and strips.
+
+## 0.3.3
+
+- Fix: a light's icon could jump to the top-left corner of the card after a refresh (the camera position was read before it had been updated).
+- The dashed line from an icon to its light now shows only in the room editor, not on dashboards.
