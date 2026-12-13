@@ -242,3 +242,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.10
 - Blind travel is half as fast (about 40 seconds end to end when the blind only reports "opening"/"closing").
+
+### 0.4.11
+- New **Light shines** setting on LED strips, downlights, spotlights, ceiling lights and pendants: default, downwards, upwards, or towards the north, south, west or east wall. (Wall lights already had one.)

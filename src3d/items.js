@@ -400,11 +400,14 @@ BUILD.table_lamp = (it) => {
   const pl = new THREE.PointLight(0xffe0b0, 0, 5.5, 1.8); pl.position.set(0, 0.3, 0); g.add(pl);
   return { obj: g, lights: [pl], base: 2.6, update: (S) => setGlow(gm, S, S.on, 0.9) };
 };
+// Which way a light is aimed (it.aim): down, up, or along a compass side. Returns false when no aim is set.
+const AIMS = { down: [0, -1, 0], up: [0, 1, 0], n: [0, 0, -1], s: [0, 0, 1], w: [-1, 0, 0], e: [1, 0, 0] };
+const aimSpot = (sp, aim) => { const d = AIMS[aim]; if (!d) return false; sp.target.position.copy(sp.position).add(new THREE.Vector3(d[0], d[1], d[2]).multiplyScalar(1.5)); sp.target.updateMatrixWorld(); return true; };
 BUILD.ceiling = (it, B) => {
   const [x, y] = it.at, g = new THREE.Group(), H = B.H;
   const gm = glowMat("#EDE6D2"), disc = cyl(0.22, 0.22, 0.04, gm, 28); disc.position.set(x, H - 0.03, y); disc.castShadow = false; g.add(disc);
   g.add(hit(0.5, 0.2, 0.5, new THREE.Vector3(x, H - 0.1, y)));
-  const spot = new THREE.SpotLight(0xffe0b0, 0, 12, Math.PI / 2.2, 0.8, 1.2); spot.position.set(x, H - 0.1, y); spot.target.position.set(x, 0, y); g.add(spot, spot.target);
+  const spot = new THREE.SpotLight(0xffe0b0, 0, 12, Math.PI / 2.2, 0.8, 1.2); spot.position.set(x, H - 0.1, y); spot.target.position.set(x, 0, y); g.add(spot, spot.target); aimSpot(spot, it.aim);
   const pl = new THREE.PointLight(0xffe0b0, 0, 12, 1.6); pl.position.set(x, H - 0.3, y); g.add(pl);
   return { obj: g, lights: [spot, pl], base: [9, 3], lit: it.lit, spots: [spot], update: (S) => setGlow(gm, S, S.on) };
 };
@@ -413,7 +416,7 @@ BUILD.downlights = (it, B) => {
   (it.points || []).forEach((p) => {
     const gm = glowMat("#EDE6D2"), can = cyl(0.045 * sz, 0.05 * sz, 0.05 * sz, dkGrey(), 16); can.position.set(p[0], z - 0.025, p[1]); const lens = cyl(0.04 * sz, 0.04 * sz, 0.006, gm, 16); lens.position.set(p[0], z - 0.052 * sz, p[1]); lens.castShadow = false;
     g.add(can, lens, hit(0.2 * sz, 0.2 * sz, 0.2 * sz, new THREE.Vector3(p[0], z - 0.05, p[1])));
-    const sp = new THREE.SpotLight(0xffe0b0, 0, 9, Math.PI / 3.2, 0.7, 1.5); sp.position.set(p[0], z - 0.06, p[1]); sp.target.position.set(p[0], 0, p[1]); g.add(sp, sp.target); spots.push(sp); ms.push(gm);
+    const sp = new THREE.SpotLight(0xffe0b0, 0, 9, Math.PI / 3.2, 0.7, 1.5); sp.position.set(p[0], z - 0.06, p[1]); sp.target.position.set(p[0], 0, p[1]); g.add(sp, sp.target); aimSpot(sp, it.aim); spots.push(sp); ms.push(gm);
   });
   return { obj: g, lights: spots, spots, base: 5, lit: it.lit, update: (S) => ms.forEach((m) => setGlow(m, S, S.on)) };
 };
@@ -426,7 +429,7 @@ BUILD.pendant = (it, B) => {
     const dome = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.15, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), gm)); dome.position.set(p[0], drop, p[1]); dome.castShadow = false;
     const bm = glowMat("#FFF6D8"), bulb = sph(0.045, bm); bulb.position.set(p[0], drop - 0.02, p[1]); bulb.castShadow = false;
     g.add(cord, dome, bulb, hit(0.34, 0.3, 0.34, new THREE.Vector3(p[0], drop, p[1])));
-    const sp = new THREE.SpotLight(0xffe0b0, 0, 9, Math.PI / 2.6, 0.9, 1.5); sp.position.set(p[0], drop - 0.05, p[1]); sp.target.position.set(p[0], 0, p[1]); g.add(sp, sp.target); spots.push(sp);
+    const sp = new THREE.SpotLight(0xffe0b0, 0, 9, Math.PI / 2.6, 0.9, 1.5); sp.position.set(p[0], drop - 0.05, p[1]); sp.target.position.set(p[0], 0, p[1]); g.add(sp, sp.target); aimSpot(sp, it.aim); spots.push(sp);
     const pl = new THREE.PointLight(0xffe0b0, 0, 6, 1.8); pl.position.set(p[0], drop - 0.1, p[1]); g.add(pl); pls.push(pl); ms.push(bm, gm);
   });
   return { obj: g, lights: spots.concat(pls), base: [5, 0.8], pend: [spots.length, pls.length], update: (S) => { ms.forEach((m) => setGlow(m, S, S.on, 0.8)); } };
@@ -436,7 +439,7 @@ BUILD.spot = (it) => {
   const gm = glowMat("#EDE6D2"), can = cyl(0.04, 0.05, 0.08, std("#444441", { roughness: 0.4, metalness: 0.5 }), 12); can.position.set(x, z, y);
   const lens = cyl(0.035, 0.035, 0.006, gm, 12); lens.position.set(x, z - 0.045, y); lens.castShadow = false;
   g.add(can, lens, hit(0.2, 0.2, 0.2, new THREE.Vector3(x, z, y)));
-  const sp = new THREE.SpotLight(0xffe0b0, 0, 8, Math.PI / 5, 0.6, 1.5); sp.position.set(x, z - 0.05, y); sp.target.position.set(x, 0, y); g.add(sp, sp.target);
+  const sp = new THREE.SpotLight(0xffe0b0, 0, 8, Math.PI / 5, 0.6, 1.5); sp.position.set(x, z - 0.05, y); sp.target.position.set(x, 0, y); g.add(sp, sp.target); aimSpot(sp, it.aim);
   return { obj: g, lights: [sp], spots: [sp], base: 8, update: (S) => setGlow(gm, S, S.on) };
 };
 BUILD.tetris = (it) => {
@@ -537,7 +540,8 @@ BUILD.strip = (it, B) => {
   g.add(hit(len, 0.1, 0.1, mid)); g.children[g.children.length - 1].quaternion.copy(q);
   // which way the glow points
   let n;
-  if (mount === "floor") n = new THREE.Vector3(0, 1, 0);
+  if (AIMS[it.aim]) n = new THREE.Vector3(...AIMS[it.aim]);
+  else if (mount === "floor") n = new THREE.Vector3(0, 1, 0);
   else if (mount === "under") n = new THREE.Vector3(0, -1, 0);
   else { const s = nearestSide(room, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), ip = inward(s); n = new THREE.Vector3(ip[0], 0, ip[1]); }
   const areas = [], nA = Math.max(1, Math.min(3, Math.round(len / 1.2)));
@@ -545,7 +549,7 @@ BUILD.strip = (it, B) => {
     const w = len / nA, al = new THREE.RectAreaLight(0xffffff, 0, w, 0.18), c = A.clone().lerp(Bp, (i + 0.5) / nA).add(n.clone().multiplyScalar(0.04));
     al.position.copy(c); al.lookAt(c.clone().add(n));
     // keep the long side of the light along the strip
-    const up = new THREE.Vector3(0, 1, 0); const l = new THREE.Matrix4().lookAt(al.position, c.clone().add(n), Math.abs(n.y) > 0.9 ? dir : up); al.quaternion.setFromRotationMatrix(l);
+    const up = new THREE.Vector3(0, 1, 0); const l = new THREE.Matrix4().lookAt(al.position, c.clone().add(n), Math.abs(n.y) > 0.9 ? (Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : dir) : up); al.quaternion.setFromRotationMatrix(l);
     if (Math.abs(n.y) <= 0.9 && Math.abs(dir.y) < 0.5) { /* horizontal strip on a wall: width along x of the light = along the strip */ }
     g.add(al); areas.push(al);
   }

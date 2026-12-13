@@ -96,7 +96,7 @@ export function createRoom3D(container, opts = {}) {
     b.it = it; b.ix = ix; root.add(b.root);
     const es = [it.entity].concat(Array.isArray(it.entities) ? it.entities : []).filter(Boolean);
     b.root.traverse((o) => { o.userData.ix = ix; if (es.length) { o.userData.entity = it.entity; o.userData.es = es; o.userData.name = it.name || it.entity; } });
-    if (it.lit && b.spots && b.spots.length) { const [x0, y0, x1, y1] = it.lit, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rad = Math.hypot(x1 - x0, y1 - y0) / 2 + 0.4; b.spots.forEach((s) => { s.target.position.set(cx, 0, cy); const d = Math.max(0.5, s.position.y); s.angle = clamp(Math.atan2(rad, d), 0.25, 1.3); s.penumbra = 0.9; }); b.litRegion = true; }
+    if (it.lit && !it.aim && b.spots && b.spots.length) { const [x0, y0, x1, y1] = it.lit, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rad = Math.hypot(x1 - x0, y1 - y0) / 2 + 0.4; b.spots.forEach((s) => { s.target.position.set(cx, 0, cy); const d = Math.max(0.5, s.position.y); s.angle = clamp(Math.atan2(rad, d), 0.25, 1.3); s.penumbra = 0.9; }); b.litRegion = true; }
     return b;
   }
   function rebuildItem(i, it) {
