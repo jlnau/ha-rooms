@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { num, ext, shadeHex, clamp } from "./util.js";
-import { loadModel, fitModel } from "./models.js";
+import { loadModel, modelNow, fitModel } from "./models.js";
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...o });
 const shadow = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
@@ -73,10 +73,10 @@ const BUILD = {
     const g = new THREE.Group(), [x0, x1] = ext(it.x), [y0, y1] = ext(it.y), z0 = num(it.z0, 0), w = Math.max(0.02, x1 - x0), d = Math.max(0.02, y1 - y0), h = Math.max(0.02, num(it.h, 0.8));
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const ghost = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: "#B4B2A9", transparent: true, opacity: 0.3, roughness: 1 }));
-    ghost.position.set(cx, z0 + h / 2, cy); g.add(ghost);
-    if (!it.model) return { obj: g };
-    loadModel(it.model + ".glb").then((obj) => {
-      if (!obj) return;
+    ghost.position.set(cx, z0 + h / 2, cy);
+    if (!it.model) { g.add(ghost); return { obj: g }; }
+    const place = (obj) => {
+      if (!obj) { g.add(ghost); return; }
       g.remove(ghost);
       const ang = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0, inner = new THREE.Group();
       inner.add(obj); inner.rotation.y = ang; inner.updateMatrixWorld(true);
@@ -96,7 +96,9 @@ const BUILD = {
       g.add(fit);
       fit.traverse((o) => { Object.assign(o.userData, { ix: g.userData.ix, entity: g.userData.entity, es: g.userData.es, name: g.userData.name }); });
       if (B && B.request) B.request();
-    });
+    };
+    const cached = modelNow(it.model + ".glb");
+    if (cached) place(cached); else loadModel(it.model + ".glb").then(place);
     return { obj: g };
   },
   box(it) {
@@ -321,14 +323,21 @@ const BUILD = {
     const pl = new THREE.PointLight(0x4fb7f5, 0, 1.6, 2); pl.position.set(0, 0.15, 0); g.add(pl);
     return { obj: g, lights: [pl], update(S) { const on = S.on; waterM.color.set(on ? "#4FB7F5" : "#5B6F7A"); waterM.emissive.set(on ? 0x2a8fd0 : 0x000000); waterM.emissiveIntensity = on ? 0.9 : 0; pl.intensity = on ? 0.35 : 0; } };
   },
-  plant(it) {
+  plant(it, B) {
     const [x, y] = it.at, z = num(it.at[2], 0), g = new THREE.Group(); g.position.set(x, z, y);
-    const pot = cyl(0.1, 0.13, 0.2, std("#854F0B", { roughness: 0.9 })); pot.position.y = 0.1; g.add(pot);
-    const lm = std("#639922", { roughness: 0.9 }), lm2 = std("#7DB92F", { roughness: 0.9 });
-    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, c = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.16 + (i % 3) * 0.03, 12, 10), i % 2 ? lm : lm2)); c.scale.set(0.8, 1.5, 0.8); c.position.set(Math.cos(a) * 0.1, 0.55 + (i % 3) * 0.12, Math.sin(a) * 0.1); g.add(c); }
-    loadModel("kenney-furniture-kit/pottedPlant.glb").then((m) => { if (!m) return; g.clear(); const k = 1; fitModel(m, { height: num(it.size, 1) * 0.95 }); g.add(m); });
+    const PATH = "kenney-furniture-kit/pottedPlant.glb";
+    // The plain stand-in (pot and leaf balls) is only used if the model file can't be loaded; it is never shown while waiting.
+    const standIn = () => {
+      const pot = cyl(0.1, 0.13, 0.2, std("#854F0B", { roughness: 0.9 })); pot.position.y = 0.1; g.add(pot);
+      const lm = std("#639922", { roughness: 0.9 }), lm2 = std("#7DB92F", { roughness: 0.9 });
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2, c = shadow(new THREE.Mesh(new THREE.SphereGeometry(0.16 + (i % 3) * 0.03, 12, 10), i % 2 ? lm : lm2)); c.scale.set(0.8, 1.5, 0.8); c.position.set(Math.cos(a) * 0.1, 0.55 + (i % 3) * 0.12, Math.sin(a) * 0.1); g.add(c); }
+    };
+    const use = (m) => { if (!m) { standIn(); } else { fitModel(m, { height: num(it.size, 1) * 0.95 }); g.add(m); } if (B && B.request) B.request(); };
+    const now = modelNow(PATH);
+    if (now) use(now); else loadModel(PATH).then(use);
     return { obj: g };
   },
+
 };
 
 // ---------- lights ----------

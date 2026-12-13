@@ -3,13 +3,16 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 const loader = new GLTFLoader();
-const cache = new Map();
+const cache = new Map(), ready = new Map();
 export const MODEL_BASE = { url: "/ha_rooms_static/models/" };
 
 export function loadModel(path) {
-  if (!cache.has(path)) cache.set(path, loader.loadAsync(MODEL_BASE.url + path).then((g) => g.scene).catch(() => null));
+  if (!cache.has(path)) cache.set(path, loader.loadAsync(MODEL_BASE.url + path).then((g) => { ready.set(path, g.scene); return g.scene; }).catch(() => null));
   return cache.get(path).then((s) => (s ? s.clone(true) : null));
 }
+
+// A model that has already loaded, cloned straight away (null if it hasn't): lets a rebuilt item show its model at once instead of flashing a placeholder.
+export function modelNow(path) { const s = ready.get(path); return s ? s.clone(true) : null; }
 
 // Fit a model into a box: scale so its height (or width/depth) matches, stand it on y=0 and centre it on x/z.
 export function fitModel(obj, { height, width, depth, tint }) {
@@ -21,3 +24,6 @@ export function fitModel(obj, { height, width, depth, tint }) {
   obj.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; if (m.material) { m.material = m.material.clone(); m.material.roughness = Math.max(0.6, m.material.roughness || 0); m.material.metalness = Math.min(0.1, m.material.metalness || 0); } } });
   return obj;
 }
+
+// Start fetching the plant model as soon as the bundle loads, so the first draw already has it.
+if (typeof window !== "undefined") loadModel("kenney-furniture-kit/pottedPlant.glb");

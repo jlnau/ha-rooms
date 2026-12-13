@@ -212,3 +212,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 - New furniture piece **Double bass** (`bass`): body, neck with fingerboard and scroll, bridge and endpin. Options: `at`, `h`, `facing`, `lean`, `color`.
 - Glass display cabinet gets `z0` (stand it on something), `top: false` (no bricks on top) and `posts: true` (a visible frame, for black metal cabinets and acrylic cases).
+
+## 0.4.3
+
+- Plants (and library models) no longer flash their placeholder (leaf balls / faint box) when the room redraws: once a model file has loaded it is reused instantly, the plant model starts loading as soon as the card loads, and the stand-in is only drawn if the file can't be loaded at all.
