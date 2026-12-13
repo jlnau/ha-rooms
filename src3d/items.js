@@ -208,15 +208,14 @@ const BUILD = {
       const wood = std(it.base || "#a47a4a", { roughness: 0.6 }), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, W = x1 - x0, D = y1 - y0, t = num(it.glass_t, 0.012);
       const gm = new THREE.MeshPhysicalMaterial({ color: it.color || "#cfe6e0", roughness: 0.04, metalness: 0, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
       const top = pbox([x0, x1], [y0, y1], [h - t, h], gm, 0.006); top.castShadow = false; top.renderOrder = 2; g.add(top);
-      // crossed beams under the glass, running corner to corner
-      const L = Math.hypot(W, D) * 0.78, ang = Math.atan2(D, W), bz = h - t - 0.06;
-      [ang, -ang].forEach((a) => { const b = shadow(new THREE.Mesh(new RoundedBoxGeometry(L, 0.09, 0.1, 2, 0.015), wood)); b.position.set(cx, bz - 0.045, cy); b.rotation.y = -a; g.add(b); });
-      // legs: stout, angled in from the beam ends down to the floor
-      const ins = 0.14;
-      [[x0 + ins, y0 + ins, -1, -1], [x1 - ins, y0 + ins, 1, -1], [x0 + ins, y1 - ins, -1, 1], [x1 - ins, y1 - ins, 1, 1]].forEach(([lx, ly, sx, sy]) => {
-        const len = bz - 0.0, lg = shadow(new THREE.Mesh(new RoundedBoxGeometry(0.09, len, 0.09, 2, 0.012), wood));
-        lg.position.set(lx + sx * 0.04, len / 2, ly + sy * 0.04); lg.rotation.z = sx * 0.05; lg.rotation.x = -sy * 0.05; g.add(lg);
-      });
+      // the base: four stout beams in two crossing pairs. Each runs from under the glass at one corner, through a hub about knee-high, to a foot on the floor at the opposite corner.
+      const aa = Math.min(W, D) * 0.28, hz = h - t;
+      [[1, 1], [1, -1]].forEach(([sx, sy]) => [1, -1].forEach((sgn) => {
+        const p0 = new THREE.Vector3(cx + sgn * sx * aa, hz, cy + sgn * sy * aa), p1 = new THREE.Vector3(cx - sgn * sx * aa, 0.02, cy - sgn * sy * aa);
+        const dir = p1.clone().sub(p0), len = dir.length() + 0.04;
+        const b = shadow(new THREE.Mesh(new RoundedBoxGeometry(len, 0.085, 0.07, 2, 0.01), wood));
+        b.position.copy(p0.clone().add(p1).multiplyScalar(0.5)); b.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize()); g.add(b);
+      }));
       return { obj: g };
     }
     const i = 0.08, l = 0.07, leg = std(shadeHex(col, 0.7), { roughness: 0.7 });

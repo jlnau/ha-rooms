@@ -233,3 +233,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ### 0.4.7
 - Table: `glass: true` gives a glass top on a chunky crossed timber base (`color` = glass tint, `base` = timber).
 - New `chair` item: black leather dining chair with a tall two-tier back on tapered timber legs (`at`, `facing` n/e/s/w, `yaw`, `color`, `leg`). In the editor under Furniture.
+
+### 0.4.8
+- Glass table base now matches the real one: four stout timber beams in two crossing pairs, each running from under the glass at one corner, through a hub about knee-high, to a foot on the floor at the opposite corner.
