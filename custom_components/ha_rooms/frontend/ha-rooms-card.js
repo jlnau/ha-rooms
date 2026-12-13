@@ -1272,7 +1272,7 @@
       }
       const want3d = this._is3d() && this._c3dFailed !== true;
       if (want3d && !HR.three) { HR.load3d().then((ok) => { if (!ok) this._c3dFailed = true; this._sig = null; this._render(); }); }
-      const use3d = want3d && !!HR.three;
+      const use3d = want3d; // while the 3D file is still loading, show an empty space instead of flashing the 2D drawing
       const r = use3d ? { svg: "", VW: 0, VH: 0, onCount: this._count3d(room), lights: this._lights3d(room) } : HR.renderRoom(room, { st: (e) => this._st(e), weather: this._c.weather_entity || this._wxId(this._hass) });
       const title = this._c.title != null && this._c.title !== "" ? this._c.title : room.name;
       const chips = (room.extra || []).filter((e) => this._st(e) && this._st(e).state !== "unavailable").map((e) => {
@@ -1294,8 +1294,8 @@
         .dot{width:8px;height:8px;border-radius:50%}
         .msg{font-size:12px;color:var(--secondary-text-color);text-align:center;min-height:16px;padding:0 0 6px}
       </style><ha-card>${this._c.hide_title ? "" : `<div class="hd"><span class="t">${esc(title)}</span><span class="c">${r.onCount} of ${r.lights.length} on</span></div>`}
-      ${use3d ? `<div id="v3"></div>` : `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg>`}<div class="msg" id="msg"></div>${chips ? `<div class="chips">${chips}</div>` : ""}</ha-card>`;
-      if (use3d) this._mount3d(room); else this._drop3d();
+      ${use3d ? `<div id="v3" style="aspect-ratio:3/2"></div>` : `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg>`}<div class="msg" id="msg"></div>${chips ? `<div class="chips">${chips}</div>` : ""}</ha-card>`;
+      if (use3d) { if (HR.three) this._mount3d(room); } else this._drop3d();
       this._bind();
     }
 
@@ -1306,7 +1306,7 @@
       const slot = this.shadowRoot.getElementById("v3");
       if (!slot) return;
       if (!this._v3box) { this._v3box = document.createElement("div"); this._v3box.style.cssText = "position:relative;width:100%;touch-action:manipulation"; this._bind3d(this._v3box); }
-      slot.appendChild(this._v3box);
+      slot.style.aspectRatio = ""; slot.appendChild(this._v3box);
       if (!this._r3) this._r3 = HR.three.create(this._v3box, {});
       this._push3d(room);
     }

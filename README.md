@@ -155,3 +155,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 - Furniture models (Kenney Furniture Kit and Household Goods, both CC0) are in `frontend/models/` for use later.
 - A restore point for the 2D app is commit `c6aa51c` (0.1.41).
 - Needs a Home Assistant restart after updating (new settings in the backend), then a hard refresh of the browser.
+
+## 0.2.1
+
+- Dashboard cards no longer flash the old 2D drawing for a moment on page load: they hold an empty space while the 3D file loads.
