@@ -195,3 +195,7 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.3.5
 
 - Light icons are never placed while the 3D view has no size yet (the cause of icons sitting in the top-left corner); they are drawn as soon as it has one, and again whenever it is resized.
+
+## 0.3.5 (notes)
+
+The old inline 2D card and room library are saved under `legacy/` and no longer loaded in Home Assistant, so a hard refresh always gives the 3D card.
