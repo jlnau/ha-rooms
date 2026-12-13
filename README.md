@@ -254,3 +254,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.14
 - A long LED strip now glows as one continuous line instead of three separate patches (up to nine overlapping lights along its length; total brightness unchanged).
+
+### 0.4.15
+- LED strips glow as one continuous light along their whole length. The strip's light was turned 90 degrees (a short patch across the strip instead of a long line along it); that is fixed, and each strip now uses a single long light.
