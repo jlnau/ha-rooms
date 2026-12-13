@@ -283,6 +283,15 @@ export function createRoom3D(container, opts = {}) {
       let ix, entity, es, name, info;
       for (let p = o; p; p = p.parent) { const u = p.userData || {}; if (u.info && !info) info = u.info; if (u.ix != null && ix == null) { ix = u.ix; entity = u.entity; es = u.es; name = u.name; } }
       if (info && info.kind === "blind") return { kind: "blind", opening: info.ix, point: h.point };
+      if (ix != null && entity == null && !es) {
+        // A light fitted into or against furniture (an LED strip under a bulkhead): the click picks the light, not the cupboard in front of it.
+        for (const h2 of hits) {
+          if (h2.distance > h.distance + 0.5) break;
+          if (h2 === h || !h2.object.userData.hitProxy && !h2.object.userData.ix) continue;
+          let ix2, ent2, es2, nm2; for (let p = h2.object; p; p = p.parent) { const u = p.userData || {}; if (u.ix != null && ix2 == null) { ix2 = u.ix; ent2 = u.entity; es2 = u.es; nm2 = u.name; } }
+          if (ix2 != null && (ent2 || es2) && ix2 !== skipIx) return { kind: "item", ix: ix2, entity: ent2, es: es2, name: nm2, point: h2.point, normal: nrm };
+        }
+      }
       if (ix != null) return { kind: "item", ix, entity, es, name, point: h.point, normal: nrm };
       if (info) return { kind: "opening", opening: info.ix, entity: info.entity, name: info.name, open: info.open, point: h.point };
       if (h.object.userData.wall) return { kind: "wall", side: h.object.userData.wall, point: h.point, normal: nrm };

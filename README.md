@@ -245,3 +245,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.11
 - New **Light shines** setting on LED strips, downlights, spotlights, ceiling lights and pendants: default, downwards, upwards, or towards the north, south, west or east wall. (Wall lights already had one.)
+
+### 0.4.12
+- Clicking a light that sits against or inside furniture in the editor preview (for example an LED strip under a bulkhead) now picks the light instead of the cupboard in front of it, so it can be dragged (Shift = up and down).
