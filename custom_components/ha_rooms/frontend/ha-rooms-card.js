@@ -1248,7 +1248,7 @@
       const sig = ents.map((e) => { const s = h.states[e]; return s ? s.state + (s.attributes.brightness || "") + (s.attributes.rgb_color || "") + (s.attributes.hs_color || "") + (s.attributes.xy_color || "") + (s.attributes.effect || "") + (s.attributes.color_temp_kelvin || "") + (s.attributes.current_position != null ? "@" + s.attributes.current_position : "") + (s.attributes.entity_picture || "") : "x"; }).join("|") + (() => { const sn = h.states["sun.sun"], wx = h.states[room.weather || this._wxId(h)]; return (sn ? sn.state + Math.round((sn.attributes.elevation || 0) / 2) + "/" + Math.round((sn.attributes.azimuth || 0) / 4) : "") + (wx ? wx.state + (wx.attributes.cloud_coverage != null ? wx.attributes.cloud_coverage : "") : ""); })();
       if (sig !== this._sig) { this._sig = sig; this._render(); }
     }
-    _room() { return this._c && HR.getRooms()[this._c.room]; }
+    _room() { if (!HR.loaded && !HR.failed) return null; return this._c && HR.getRooms()[this._c.room]; }
     _is3d() { return HR.use3d(this._c && this._c.mode); }
     // The weather entity to use when the room doesn't name one: weather.holt, else the first plain (not hourly) forecast.
     _wxId(h) { return HR.pickWeather(h); }
@@ -1267,7 +1267,7 @@
       const room = this._room();
       if (!room) {
         const waiting = !HR.loaded && !HR.failed && this._c && this._c.room;
-        this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px;color:var(--secondary-text-color)">${waiting ? "Loading room…" : this._c && this._c.room ? "Room not found: " + esc(this._c.room) + ". Open Rooms in the sidebar to check it." : "Choose a room in the card editor."}</div></ha-card>`;
+        this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px;color:var(--secondary-text-color)">${waiting ? "&nbsp;" : this._c && this._c.room ? "Room not found: " + esc(this._c.room) + ". Open Rooms in the sidebar to check it." : "Choose a room in the card editor."}</div></ha-card>`;
         return;
       }
       const want3d = this._is3d() && this._c3dFailed !== true;
@@ -1314,8 +1314,8 @@
       if (!this._r3) return;
       const s = HR.settings || {};
       this._r3.update({ room, st: (e) => this._st(e), states: this._hass ? this._hass.states : {}, settings: { north: s.north, weather: this._c.weather_entity || s.weather || "", quality: s.quality } });
-      this._v3box.style.height = this._r3.canvas.style.height || "";
-      this._r3.onFit = () => { this._v3box.style.height = this._r3.canvas.style.height || ""; HR.iconMarks3d(this._r3, this._room() || room, (e) => this._st(e), this._v3box); };
+      
+      this._r3.onFit = () => { HR.iconMarks3d(this._r3, this._room() || room, (e) => this._st(e), this._v3box); };
       HR.iconMarks3d(this._r3, room, (e) => this._st(e), this._v3box);
     }
     _drop3d() { if (this._r3) { try { this._r3.dispose(); } catch (e) { /* gone */ } this._r3 = null; } if (this._v3box) { this._v3box.remove(); this._v3box = null; } }

@@ -135,7 +135,8 @@ export function createRoom3D(container, opts = {}) {
     const target = new THREE.Vector3(W / 2, H * 0.35, D / 2);
     // shape of the picture: how wide and tall the room looks from here, so the canvas fits it
     camera.up.set(0, 1, 0);
-    const cw = container.clientWidth || 300;
+    const cw = container.clientWidth;
+    if (!cw) return; // not laid out yet: the resize observer fits it as soon as it has a width
     const fixed = opts.height ? cw / opts.height : null;
     let aspect = fixed || 1.5;
     for (let pass = 0; pass < 2; pass++) {
@@ -159,7 +160,7 @@ export function createRoom3D(container, opts = {}) {
     }
     rig.aspect = aspect;
     size = [cw, Math.round(cw / aspect)];
-    renderer.setSize(size[0], size[1], false); canvas.style.height = size[1] + "px";
+    renderer.setSize(size[0], size[1], false); canvas.style.height = "auto"; canvas.style.aspectRatio = size[0] + " / " + size[1];
     camera.aspect = size[0] / size[1]; camera.updateProjectionMatrix();
     request();
     if (self.onFit) self.onFit();

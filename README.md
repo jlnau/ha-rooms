@@ -159,3 +159,8 @@ Downlights and ceiling lights have an **Icon design** drop-down: classic bulb, r
 ## 0.2.1
 
 - Dashboard cards no longer flash the old 2D drawing for a moment on page load: they hold an empty space while the 3D file loads.
+
+## 0.2.2
+
+- Cards no longer show the old 2D drawing (from the earlier room card's data) while the rooms load: they stay empty until the real rooms arrive.
+- The 3D picture now always keeps the right shape (its height follows its width), and it waits until the card has a width before fitting the camera, so a view fitted too early can no longer come out stretched.
