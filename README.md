@@ -299,3 +299,7 @@ Walls now really block ceiling light. The short walls drawn in a room are full h
 ## 0.4.26
 
 The invisible full-height walls added in 0.4.25 now only block the room's own lights, not the sun, which was throwing odd straight shadows on the floor when only a ceiling light was on.
+
+## 0.4.27
+
+In the editor's 3D preview the light you are editing is now shown switched on, so you can see where it shines and watch the light move live as you drag its fittings about. Other lights keep their real state.

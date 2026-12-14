@@ -140,6 +140,14 @@
     }
 
     _st(e) { return this._hass && e ? this._hass.states[e] : null; }
+    // In the editor's 3D preview the light being edited is shown switched on, so you can see where it shines as you drag it about.
+    _stPrev(e) {
+      const real = this._st(e), it = this._edit && this._sel != null ? this._edit.room.items[this._sel] : null;
+      if (!it || !e || !this.HR.LIGHT_TYPES.includes(it.type)) return real;
+      const es = [it.entity].concat(Array.isArray(it.entities) ? it.entities : []).filter(Boolean);
+      if (!es.includes(e) || (real && real.state === "on")) return real;
+      return { entity_id: e, state: "on", attributes: Object.assign({ brightness: 255 }, real ? real.attributes : {}, { brightness: 255 }) };
+    }
 
     // ---------- Rendering ----------
     _css() {
@@ -474,6 +482,12 @@
       el.innerHTML = `<svg viewBox="0 0 ${r.VW} ${r.VH}">${r.svg}</svg><div class="hint">${r.onCount} of ${r.lights.length} lights on right now</div>`;
       this._prevHandles(el, r);
     }
+    // Re-light the 3D preview (the selected light shows on) without touching its handles.
+    _relightPrev() {
+      if (!this._r3 || !this._edit) return;
+      const S = this.HR.settings || {};
+      try { this._r3.update({ room: this._edit.room, st: (e) => this._stPrev(e), states: this._hass.states, settings: { north: S.north, weather: S.weather || "", quality: S.quality }, edit: true }); } catch (err) { /* keep the old picture */ }
+    }
     _drop3d() { if (this._r3) { try { this._r3.dispose(); } catch (e) { /* gone */ } this._r3 = null; } this._v3box = null; }
     _renderPreview3d(el) {
       const HR = this.HR, rm = this._edit.room, S = HR.settings || {};
@@ -484,7 +498,7 @@
         this._r3 = HR.three.create(this._v3box, {});
       }
       try {
-        this._r3.update({ room: rm, st: (e) => this._st(e), states: this._hass.states, settings: { north: S.north, weather: S.weather || "", quality: S.quality }, edit: true });
+        this._r3.update({ room: rm, st: (e) => this._stPrev(e), states: this._hass.states, settings: { north: S.north, weather: S.weather || "", quality: S.quality }, edit: true });
         this._r3.select && this._r3.select(this._sel);
       } catch (err) { el.innerHTML = `<div class="err">${HR.esc(err.message)}</div>`; this._drop3d(); return; }
       const lights = (rm.items || []).filter((i) => HR.LIGHT_TYPES.includes(i.type) && i.entity), on = lights.filter((i) => { const q = this._st(i.entity); return q && q.state === "on"; }).length;
@@ -991,7 +1005,7 @@
         window.addEventListener("pointerup", this._up);
         window.addEventListener("pointercancel", this._up);
         this._renderPlan();
-        if (changedSel) this._renderProps();
+        if (changedSel) { this._renderProps(); this._relightPrev(); }
         return;
       }
       const t = e.target.closest && e.target.closest("[data-i]");
@@ -1008,7 +1022,7 @@
       window.addEventListener("pointerup", this._up);
       window.addEventListener("pointercancel", this._up);
       this._renderPlan();
-      if (changedSel) this._renderProps();
+      if (changedSel) { this._renderProps(); this._relightPrev(); }
     }
     // Preview drags that go up and down as well: along a wall (t, height), or straight up and down with Shift.
     _dragMove3d(e, d) {
@@ -1248,8 +1262,8 @@
           return;
         }
         case "colreset": { const it = rm.items[this._sel]; delete it.colors; this._dirty = true; this._renderPreviewOnly(); return this._renderProps(); }
-        case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); return this._renderProps();
-        case "desel": this._sel = null; this._selPt = null; this._renderPlan(); return this._renderProps();
+        case "sel": this._sel = Number(b.dataset.k); this._selPt = null; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
+        case "desel": this._sel = null; this._selPt = null; this._renderPlan(); this._renderPreviewOnly(); return this._renderProps();
         case "rot": return this._rotate(this._sel);
         case "rot45": return this._rotate(this._sel, 45);
         case "litpick": this._litMode = !this._litMode; this._renderPlan(); try { if (this._r3 && this._v3box) this._handles3d(); } catch (_) {} return this._renderProps();
