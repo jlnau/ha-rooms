@@ -104,7 +104,10 @@ export function createRoom3D(container, opts = {}) {
       const x0 = Math.min(+it.x[0], +it.x[1]), x1 = Math.max(+it.x[0], +it.x[1]), y0 = Math.min(+it.y[0], +it.y[1]), y1 = Math.max(+it.y[0], +it.y[1]), z0 = +it.z[0], z1 = +it.z[1];
       if (Math.min(x1 - x0, y1 - y0) <= 0.2 && z1 >= 1 && z0 <= 0.05 && z1 < B.H - 0.05) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, B.H - z1, y1 - y0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-        m.position.set((x0 + x1) / 2, (z1 + B.H) / 2, (y0 + y1) / 2); m.castShadow = true; m.userData.noPick = true; m.raycast = () => {};
+        m.position.set((x0 + x1) / 2, (z1 + B.H) / 2, (y0 + y1) / 2); m.castShadow = true;
+        // Only the room's lights see this extension; the sun does not (it would throw odd straight shadows).
+        const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.customDepthMaterial = dm;
+        m.onBeforeShadow = (r, o, cam, shCam) => { dm.colorWrite = !(rig && rig.sun && shCam === rig.sun.shadow.camera); }; m.userData.noPick = true; m.raycast = () => {};
         root.add(m); b.wallExt = m;
       }
     }

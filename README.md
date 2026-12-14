@@ -295,3 +295,7 @@ Downlights now spread wider (about 66 degrees either side of straight down, with
 ## 0.4.25
 
 Walls now really block ceiling light. The short walls drawn in a room are full height in real life, so each now has an invisible full-height copy that casts shadows (it never shows). Light from a downlight stops at a wall instead of passing over the top of it, and shows through doorways and gaps with a shadow edge.
+
+## 0.4.26
+
+The invisible full-height walls added in 0.4.25 now only block the room's own lights, not the sun, which was throwing odd straight shadows on the floor when only a ceiling light was on.
