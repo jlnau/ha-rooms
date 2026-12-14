@@ -303,3 +303,7 @@ The invisible full-height walls added in 0.4.25 now only block the room's own li
 ## 0.4.27
 
 In the editor's 3D preview the light you are editing is now shown switched on, so you can see where it shines and watch the light move live as you drag its fittings about. Other lights keep their real state.
+
+## 0.4.28
+
+Fix: where a wall is cut down to its footing (because it is in the way of the view), light used to slip through under its invisible upper part. The invisible light-blocking copy of each wall now runs from the floor to the ceiling, so light stays inside the doorways' beams and the shadow sits outside them.
