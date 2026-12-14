@@ -271,3 +271,7 @@ Inner walls now cut away like the outer ones. A thin, tall box (a wall) that sta
 ## 0.4.19
 
 Two new things to put in a room: a **Vanity with basins** (one to four oval basins, drawers, taps and a mirror; you choose the wall it stands against) and a **Toilet** (cistern, bowl and lid; you choose the way it faces).
+
+## 0.4.20
+
+The extra, tappable icon now works for every light, downlights and ceiling lights included. It is a separate marker: it is off by default (No icon), you can pick a design, make it bigger or smaller, and drag it away from the light. Moving or resizing the icon never moves the light, and the downlight itself is always drawn as before. A downlight's old "icon design" no longer changes how the fitting looks; if one already had an icon set, that icon now shows as the separate marker.

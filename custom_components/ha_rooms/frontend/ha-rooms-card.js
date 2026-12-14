@@ -184,9 +184,12 @@
     const W = Number(room.size[0]), D = Number(room.size[1]);
     let html = "", n = 0;
     (room.items || []).forEach((it, ix) => {
-      if (!it.icon || !it.entity || !HR.LIGHT_TYPES.includes(it.type) || it.type === "downlights" || it.type === "ceiling") return;
+      if (!it.icon || it.icon === "none" || !it.entity || !HR.LIGHT_TYPES.includes(it.type)) return;
       const pts = [], pl = it.pl != null ? Number(it.pl) : null, wp = (side, t, z) => ({ n: [t, (pl == null ? 0 : pl) + 0.06, z], s: [t, (pl == null ? D : pl) - 0.06, z], w: [(pl == null ? 0 : pl) + 0.06, t, z], e: [(pl == null ? W : pl) - 0.06, t, z] }[side]);
-      if (it.type === "floor_lamp" && it.at) pts.push([it.at[0], it.at[1], Number(it.h || 1.55)]);
+      const RH = Number(room.height) || 2.7;
+      if (it.type === "downlights") (it.points || []).forEach((q) => pts.push([q[0], q[1], it.h != null && it.h !== "" && isFinite(Number(it.h)) ? Number(it.h) : RH - 0.05]));
+      else if (it.type === "ceiling" && it.at) pts.push([it.at[0], it.at[1], RH - 0.05]);
+      else if (it.type === "floor_lamp" && it.at) pts.push([it.at[0], it.at[1], Number(it.h || 1.55)]);
       else if (it.type === "table_lamp" && it.at) pts.push([it.at[0], it.at[1], Number(it.at[2] || 0.75) + 0.42]);
       else if (it.type === "pendant") (it.points || []).forEach((q) => pts.push([q[0], q[1], Number(it.drop || 1.6)]));
       else if (it.at) pts.push([it.at[0], it.at[1], Number(it.at[2] || (it.type === "spot" ? 2 : 0)) + (it.type === "spot" ? 0 : 0.4)]);
@@ -195,7 +198,7 @@
       const es = [it.entity].concat(Array.isArray(it.entities) ? it.entities : []).filter(Boolean);
       const onE = es.find((x) => { const s = st(x); return s && s.state === "on"; }), on = !!onE;
       const rgb = on ? HR.lightColor(st(onE)).c : [5, 7, 15], col = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-      const own = (it.side && it.from != null) || Array.isArray(it.from) || Array.isArray(it.iconAt), isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (own ? 1 : Number(it.scale) > 0 ? Number(it.scale) : 1), px = 30 * isz;
+      const own = (it.side && it.from != null) || Array.isArray(it.from) || Array.isArray(it.iconAt) || it.type === "downlights" || it.type === "ceiling", isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (own ? 1 : Number(it.scale) > 0 ? Number(it.scale) : 1), px = 30 * isz;
       // The icon can be moved away from its light (iconAt); a thin line then joins the two.
       const ia = Array.isArray(it.iconAt) && it.iconAt.length >= 2 ? [Number(it.iconAt[0]), Number(it.iconAt[1]), Number(it.iconAt[2] != null ? it.iconAt[2] : (pts[0] ? pts[0][2] : 1))] : null;
       if (showLines && ia && pts.length) { const a0 = r3.project(pts[0][0], pts[0][1], pts[0][2]), a1 = r3.project(ia[0], ia[1], ia[2]); lines += `<line x1="${a0[0].toFixed(1)}" y1="${a0[1].toFixed(1)}" x2="${a1[0].toFixed(1)}" y2="${a1[1].toFixed(1)}" stroke="rgba(239,159,39,.9)" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="${a0[0].toFixed(1)}" cy="${a0[1].toFixed(1)}" r="3" fill="rgba(239,159,39,.95)"/>`; }
@@ -928,16 +931,18 @@
     function iconMarkers() {
       let m = "", n = 0;
       items.forEach((it) => {
-        if (!it.icon || !it.entity || !HR.LIGHT_TYPES.includes(it.type) || it.type === "downlights" || it.type === "ceiling") return;
+        if (!it.icon || it.icon === "none" || !it.entity || !HR.LIGHT_TYPES.includes(it.type)) return;
         const pts = [];
-        if (it.type === "floor_lamp" && it.at) pts.push(P(it.at[0], it.at[1], Number(it.h || 1.55)));
+        if (it.type === "downlights") (it.points || []).forEach((q) => pts.push(P(q[0], q[1], dlZ(it))));
+        else if (it.type === "ceiling" && it.at) pts.push(P(it.at[0], it.at[1], H - 0.05));
+        else if (it.type === "floor_lamp" && it.at) pts.push(P(it.at[0], it.at[1], Number(it.h || 1.55)));
         else if (it.type === "table_lamp" && it.at) pts.push(P(it.at[0], it.at[1], Number(it.at[2] || 0.75) + 0.42));
         else if (it.type === "pendant") (it.points || []).forEach((q) => pts.push(P(q[0], q[1], Number(it.drop || 1.6))));
         else if (it.at) pts.push(P(it.at[0], it.at[1], Number(it.at[2] || (it.type === "spot" ? 2 : 0)) + (it.type === "spot" ? 0 : 0.4)));
         else if (it.side && it.from != null && it.z) pts.push(P(...wallPt(it.side, (Number(it.from) + Number(it.to)) / 2, (Number(it.z[0]) + Number(it.z[1])) / 2)));
         else if (it.from && it.to) { const [a, b] = stripEnds(it); pts.push(P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ((a[2] || 0) + (b[2] || 0)) / 2)); }
         const on = allEnts(it).some((e) => isOn(e)), col = /^#[0-9a-f]{6}$/i.test(it.tint || "") ? it.tint : on ? colOf(allEnts(it).find((e) => isOn(e))) : "#05070f";
-        const isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (Number(it.scale) > 0 ? Number(it.scale) : 1);
+        const isz = (Number(it.iconSize) > 0 ? Number(it.iconSize) : 1) * (it.type === "downlights" || it.type === "ceiling" ? 1 : Number(it.scale) > 0 ? Number(it.scale) : 1);
         if (pts[0]) iconAnchors[it._i] = [pts[0][0], pts[0][1], isz];
         pts.forEach((q) => {
           m += tagIx(it, `<g data-e="${esc(it.entity)}" data-n="${esc(it.name || it.entity)}" style="cursor:pointer"><circle cx="${f1(q[0])}" cy="${f1(q[1])}" r="${f1(14 * isz)}" fill="${on ? col : "#05070f"}" fill-opacity="${on ? 0.35 : 0.55}" stroke="#E6E3D8" stroke-opacity=".6" stroke-width="1"/>${HR.bulb(Number(q[0]), Number(q[1]), 17 * isz, `${clipId}ic${n++}`, on, it.icon)}</g>`, true);
@@ -1182,13 +1187,13 @@
           let inner = "";
           (it.points || []).forEach((p, pi) => {
             const q = pt(p[0], p[1], dlZ(it)), z1 = dlSize(it);
-            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${Number(q[1]) - 2 * z1}" r="${11 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]), 13 * z1, `${clipId}dg${items.indexOf(it)}x${pi}`, on, it.icon)}`;
+            inner += `<circle cx="${q[0]}" cy="${q[1]}" r="${10 * z1}" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${Number(q[1]) - 2 * z1}" r="${11 * z1}" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]), 13 * z1, `${clipId}dg${items.indexOf(it)}x${pi}`, on)}`;
           });
           return wrap(inner);
         }
         case "ceiling": {
           const q = pt(it.at[0], it.at[1], H - 0.05);
-          if (it.icon && it.icon !== "disc") return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]) + 2, 16, `${clipId}cl${items.indexOf(it)}`, on, it.icon)}`);
+          if (false) return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}${HR.bulb(Number(q[0]), Number(q[1]) + 2, 16, `${clipId}cl${items.indexOf(it)}`, on, it.icon)}`);
           return wrap(`<circle cx="${q[0]}" cy="${q[1]}" r="16" fill="transparent"/>${on ? `<circle cx="${q[0]}" cy="${q[1]}" r="15" fill="${c}" fill-opacity="${alphaOf(it.entity, 0.4)}"/>` : ""}<ellipse cx="${q[0]}" cy="${q[1]}" rx="10" ry="5" fill="${on ? "#FAEEDA" : dim("#D3D1C7")}" stroke="#888780" stroke-width=".6"/>`);
         }
         case "pendant": {

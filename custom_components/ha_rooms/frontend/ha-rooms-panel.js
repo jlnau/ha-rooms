@@ -18,8 +18,8 @@
   const CATALOGUE = {
     floor_lamp: { label: "Floor lamp", icon: "mdi:floor-lamp", light: true, fields: [...AT, ["h", "Height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)], h: 1.55 }) },
     table_lamp: { label: "Table lamp", icon: "mdi:lamp", light: true, fields: [...AT, ["at.2", "Sits at height"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2), 0.75] }) },
-    ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: [...AT, ["icon", "Icon design", "icon"], ["aim", "Light shines", "aim"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
-    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"], ["icon", "Icon design", "icon"], ["aim", "Light shines", "aim"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
+    ceiling: { label: "Ceiling light", icon: "mdi:ceiling-light", light: true, fields: [...AT, ["icon", "Icon on the light (more visible)", "icon"], ["aim", "Light shines", "aim"]], make: (W, D) => ({ at: [r2(W / 2), r2(D / 2)] }) },
+    downlights: { label: "Downlights", icon: "mdi:light-recessed", light: true, points: true, fields: [["size", "Size (1 = normal)", "plain"], ["h", "Height of the fitting, m (blank = ceiling)", "plain"], ["icon", "Icon on the light (more visible)", "icon"], ["aim", "Light shines", "aim"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]] }) },
     pendant: { label: "Pendant", icon: "mdi:ceiling-light-multiple", light: true, points: true, fields: [["drop", "Hangs down to"], ["aim", "Light shines", "aim"]], make: (W, D) => ({ points: [[r2(W / 2), r2(D / 2)]], drop: 1.6 }) },
     nanoleaf: { label: "Nanoleaf Canvas tiles", icon: "mdi:view-grid-plus-outline", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.225), to: r2(W / 2 + 0.225), z: [1.2, 1.65], top: 1.65, size: 0.15, flip: false, tiles: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]].slice(0, 3) }) },
     panel: { label: "Wall panel", icon: "mdi:artboard", light: true, wall: true, fields: WALL_LIGHT, make: (W) => ({ side: "n", from: r2(W / 2 - 0.4), to: r2(W / 2 + 0.4), z: [1.1, 1.8] }) },
@@ -521,7 +521,7 @@
       else h = dot("scale", a[0] + 36 * (Number(it.scale) > 0 ? Number(it.scale) : 1), a[1], a[0], a[1], "#03a9f4");
       // A green handle above the selected item: drag it to move the item straight up and down (no Shift needed).
       if (it.type !== "rug" && (Array.isArray(it.from) || it.at || it.points || it.z || (it.x && it.y))) h += `<g data-ph="updown" data-ax="${a[0].toFixed(1)}" data-ay="${a[1].toFixed(1)}" style="pointer-events:all;cursor:ns-resize;touch-action:none"><circle cx="${a[0].toFixed(1)}" cy="${(a[1] - 36).toFixed(1)}" r="9" fill="#4caf50" stroke="#fff" stroke-width="1.5"/><path d="M${a[0].toFixed(1)} ${(a[1] - 42).toFixed(1)}l-4 5h8zM${a[0].toFixed(1)} ${(a[1] - 30).toFixed(1)}l-4 -5h8z" fill="#fff"/></g>`;
-      if (it.icon && it.icon !== "none" && isLightIt(it)) { const ipos = this._iconPos(it), q = P(ipos[0], ipos[1], ipos[2]), is = Number(it.iconSize) > 0 ? Number(it.iconSize) : 1; h += dot("icon", q[0] + 15 * is + 10, q[1], q[0], q[1], "#EF9F27"); }
+      if (it.icon && it.icon !== "none" && LIGHT_KEYS.includes(it.type)) { const ipos = this._iconPos(it), q = P(ipos[0], ipos[1], ipos[2]), is = Number(it.iconSize) > 0 ? Number(it.iconSize) : 1; h += dot("icon", q[0] + 15 * is + 10, q[1], q[0], q[1], "#EF9F27"); }
       ov.innerHTML = h;
     }
     // ---------- Settings (one set for every room) ----------
@@ -612,12 +612,12 @@
       }
       const cat = CATALOGUE[it.type] || { label: it.type, fields: [] };
       const isLight = cat.light || HaRoomsPanel.lightTypes().includes(it.type);
-      const hasIconMarker = isLight && it.icon && it.icon !== "none" && it.type !== "downlights" && it.type !== "ceiling";
+      const hasIconMarker = isLight && it.icon && it.icon !== "none";
       const fieldList = (cat.fields || []).concat(isLight && !(cat.fields || []).some((f) => f[0] === "icon") ? [["icon", "Icon on the light (more visible)", "icon"]] : [], !it.x && !it.from && !it.side && it.type !== "downlights" && it.type !== "monitor" ? [["scale", "Size (1 = normal)", "plain"]] : [], hasIconMarker ? [["iconSize", "Icon size (1 = normal)", "plain"]] : []);
       const fieldHtml = fieldList.map(([path, label, kind]) => {
         const v = getPath(it, path);
         if (kind === "icon") {
-          const base = it.type === "ceiling" ? "disc" : it.type === "downlights" ? "bulb" : "none", mdi = String(v || "").startsWith("mdi:"), opts = (it.type === "ceiling" ? [["disc", "Flat disc"]] : base === "none" ? [["none", "No icon"]] : []).concat(this.HR.BULB_DESIGNS, [["__mdi__", "Any icon (search)…"]]);
+          const base = "none", mdi = String(v || "").startsWith("mdi:"), opts = [["none", "No icon"]].concat(this.HR.BULB_DESIGNS, [["__mdi__", "Any icon (search)…"]]);
           return `<div class="f wide"><label class="f">${label}<select data-icon-sel>${opts.map(([k, n]) => `<option value="${k}" ${(mdi ? "__mdi__" : v || base) === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>${mdi ? (customElements.get("ha-icon-picker") ? `<ha-icon-picker data-ip="1"></ha-icon-picker>` : `<input type="text" data-item="${path}" value="${esc(v)}" placeholder="mdi:lightbulb">`) : ""}</div>`;
         }
         if (kind === "corner") return `<label class="f">${label}<select data-item="${path}">${[["nw", "North-west corner"], ["ne", "North-east corner"], ["se", "South-east corner"], ["sw", "South-west corner"]].map(([k, n]) => `<option value="${k}" ${(v || "nw") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
@@ -796,7 +796,7 @@
             const ps = sel && pi === this._selPt;
             if (isDl) {
               const sc = ps ? selCol : stroke;
-              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>${ps ? `<circle cx="${p[0]}" cy="${p[1]}" r="${rr * 1.5}" fill="none" stroke="${sc}" stroke-width="0.03" stroke-dasharray=".06 .05"/>` : ""}${this.HR.bulb(Number(p[0]), Number(p[1]), rr * 3.2, `dlb${i}x${pi}`, lit, it.icon)}</g>`;
+              g += `<g data-i="${i}" data-p="${pi}"><title>${label}</title><circle cx="${p[0]}" cy="${p[1]}" r="${Math.max(0.22, rr * 1.5)}" fill="transparent"/>${ps ? `<circle cx="${p[0]}" cy="${p[1]}" r="${rr * 1.5}" fill="none" stroke="${sc}" stroke-width="0.03" stroke-dasharray=".06 .05"/>` : ""}${this.HR.bulb(Number(p[0]), Number(p[1]), rr * 3.2, `dlb${i}x${pi}`, lit)}</g>`;
               if (ps) g += `<rect data-i="${i}" data-p="${pi}" data-h="dl" x="${p[0] + rr * 0.7 - 0.05}" y="${p[1] + rr * 0.7 - 0.05}" width=".1" height=".1" fill="${selCol}" style="cursor:nwse-resize"><title>Drag to resize</title></rect>`;
               return;
             }
@@ -818,7 +818,7 @@
             ${sel ? `<text x="${it.at[0]}" y="${it.at[1] + 0.32}" font-size=".14" text-anchor="middle" fill="#2C2C2A" pointer-events="none">${label}</text>` : ""}</g>`;
         }
         // The icon of a light: an orange dot you can drag (with a dashed line back to the light once it has been moved), and a small handle to resize it.
-        if (it.icon && it.icon !== "none" && !it.x && it.type !== "ceiling" && it.type !== "downlights" && (sel || Array.isArray(it.iconAt))) {
+        if (it.icon && it.icon !== "none" && !it.x && (sel || Array.isArray(it.iconAt))) {
           const cc = this._planCentre(it);
           if (cc) {
             const moved = Array.isArray(it.iconAt), ip = moved ? [Number(it.iconAt[0]), Number(it.iconAt[1])] : [cc[0], cc[1] - 0.3], is = Number(it.iconSize) > 0 ? Number(it.iconSize) : 1;
@@ -1339,7 +1339,7 @@
       if (t.dataset.iconSel != null && this._sel != null) {
         const it = rm.items[this._sel];
         if (t.value === "__mdi__") { it.icon = "mdi:lightbulb"; this._loadIconPicker(); }
-        else if (t.value === "bulb" || t.value === "disc" || t.value === "none") { if (!(t.value === "bulb" && it.type !== "downlights")) delete it.icon; else it.icon = "bulb"; }
+        else if (t.value === "none" || t.value === "disc") delete it.icon;
         else it.icon = t.value;
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly(); this._renderProps();
         return;
