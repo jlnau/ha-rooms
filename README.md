@@ -279,3 +279,7 @@ The extra, tappable icon now works for every light, downlights and ceiling light
 ## 0.4.21
 
 Dragging a light's icon in the 3D preview is now completely free: the icon follows the cursor like a flat sticker on the screen, so you can drop it anywhere, including on the floor. Shift is no longer needed.
+
+## 0.4.22
+
+A downlight or ceiling light with a coverage box ("lit") now shines from the ceiling over the whole box, not just near one spot. These lights now cast shadows, so a wall blocks the light and a doorway lets it through with a shadow edge. To keep the 3D view fast, up to six lights per room cast shadows.
