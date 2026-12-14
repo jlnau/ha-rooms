@@ -307,3 +307,7 @@ In the editor's 3D preview the light you are editing is now shown switched on, s
 ## 0.4.28
 
 Fix: where a wall is cut down to its footing (because it is in the way of the view), light used to slip through under its invisible upper part. The invisible light-blocking copy of each wall now runs from the floor to the ceiling, so light stays inside the doorways' beams and the shadow sits outside them.
+
+## 0.4.29
+
+The two lights on the living room's entertainment unit now look like the real things. The **Tetris light** (`tetris`) is a black frame with brick side walls and a board of translucent coloured blocks, each with its own LED that lights when it is on. The **Lego bonsai light** (`tree`) is a wooden slatted stand, black pot with pebbles, brown trunk and pink blossoms; lit, the blossoms glow purple and a warm strip glows under the stand. Both have a "Faces" setting and a "Turn" setting.

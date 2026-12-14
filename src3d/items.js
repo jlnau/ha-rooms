@@ -511,22 +511,63 @@ BUILD.spot = (it) => {
   const sp = new THREE.SpotLight(0xffe0b0, 0, 8, Math.PI / 5, 0.6, 1.5); sp.position.set(x, z - 0.05, y); sp.target.position.set(x, 0, y); g.add(sp, sp.target); aimSpot(sp, it.aim);
   return { obj: g, lights: [sp], spots: [sp], base: 8, update: (S) => setGlow(gm, S, S.on) };
 };
+// Tetris light: a black frame with brick side walls and a board of translucent blocks, each lit by its own LED (the real one plays its own colours).
 BUILD.tetris = (it) => {
-  const [x, y] = it.at, z = num(it.at[2], 0), u = 0.12, g = new THREE.Group(); g.position.set(x, z, y);
-  const ms = [0, 1, 2].map(() => new THREE.MeshStandardMaterial({ color: "#B4B2A9", roughness: 0.4, emissive: 0x000000 }));
-  const cols = ["#ED93B1", "#97C459", "#85B7EB"];
-  const b = [[0, 0, 0], [u, 0, 0], [u * 0.5 + u * 0.0, u, 0]];
-  b.forEach((p, i) => { const m = shadow(new THREE.Mesh(new THREE.BoxGeometry(u * 0.96, u * 0.96, 0.14), ms[i])); m.position.set(u * 0.5 + p[0] + (i === 2 ? u * 0.5 : 0), u * 0.5 + p[1], 0); g.add(m); });
-  g.add(hit(0.4, 0.36, 0.3, new THREE.Vector3(u, u, 0)));
-  const pl = new THREE.PointLight(0xffffff, 0, 2.2, 2); pl.position.set(u, u, 0.15); g.add(pl);
-  return { obj: g, lights: [pl], base: 0.6, update: (S) => { ms.forEach((m, i) => { m.color.set(S.on ? cols[i] : "#B4B2A9"); m.emissive.set(S.on ? cols[i] : "#000000"); m.emissiveIntensity = S.on ? 0.5 + S.bright : 0; }); } };
+  const [x, y] = it.at, z = num(it.at[2], 0), g = new THREE.Group(); g.position.set(x, z, y);
+  const sc = num(it.scale, 1), cell = 0.0125 * sc, COLS = 10, ROWS = 20, bw = cell * COLS, bh = cell * ROWS, wall = 0.016 * sc, deep = 0.026 * sc;
+  const yaw = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0; g.rotation.y = yaw + (num(it.yaw, 0) * Math.PI) / 180;
+  const frame = std("#232326", { roughness: 0.7 });
+  const back = shadow(new THREE.Mesh(new THREE.BoxGeometry(bw + wall * 2, bh + 0.006, 0.012 * sc), frame)); back.position.set(0, (bh + 0.006) / 2, 0); g.add(back);
+  [-1, 1].forEach((sd) => {
+    const w = shadow(new THREE.Mesh(new THREE.BoxGeometry(wall, bh + 0.006, deep), frame)); w.position.set(sd * (bw / 2 + wall / 2), (bh + 0.006) / 2, (deep - 0.012 * sc) / 2); g.add(w);
+    for (let r = 0; r < ROWS; r++) { const gr = new THREE.Mesh(new THREE.BoxGeometry(wall * 0.84, 0.0008, 0.0008), std("#0e0e10")); gr.position.set(sd * (bw / 2 + wall / 2), 0.003 + r * cell + cell * 0.5, deep - 0.012 * sc + 0.0004); g.add(gr); }
+  });
+  const PAT = [".G...P....", ".GG..PP...", "..G..P....", "....RR....", ".....RRBYY", "BBBB.P.BYY", ".RYYPP.BNN", "RRYYPPOBN.", "RNNRRPOONR", "ONRPPPYYRR", "ONRPPPYYR.", "OOOO.PBBBB", "BYYR.PNGNO", "BYYRRPNGGO", "BNNRRRNGGO", "NNORRRPPPN", "NNOOGRRPPN", "YYOGGRRRNN", "YYORGRRNNN", "BBBBRRR.NN"];
+  const COL = { G: "#35a84a", P: "#b13cc0", R: "#e0443e", B: "#2e9be0", Y: "#f2d030", O: "#f08a24", N: "#2b2fa8" };
+  const cells = {}; PAT.forEach((row, r) => row.padEnd(COLS, ".").slice(0, COLS).split("").forEach((c, i) => { if (COL[c]) (cells[c] = cells[c] || []).push([i, ROWS - 1 - r]); }));
+  const mats = [], dm = new THREE.Matrix4(), bg = new THREE.BoxGeometry(cell * 0.94, cell * 0.94, cell * 0.5), dg = new THREE.SphereGeometry(cell * 0.22, 8, 6);
+  Object.keys(cells).forEach((c) => {
+    const bm = new THREE.MeshStandardMaterial({ color: COL[c], roughness: 0.35, transparent: false, emissive: 0x000000 }), dmat = new THREE.MeshStandardMaterial({ color: COL[c], roughness: 0.4, emissive: 0x000000 });
+    mats.push([bm, dmat, c]);
+    const bi = new THREE.InstancedMesh(bg, bm, cells[c].length), di = new THREE.InstancedMesh(dg, dmat, cells[c].length);
+    cells[c].forEach((p, k) => { dm.makeTranslation(-bw / 2 + cell * (p[0] + 0.5), 0.003 + cell * (p[1] + 0.5), 0.006 * sc + cell * 0.25); bi.setMatrixAt(k, dm); dm.makeTranslation(-bw / 2 + cell * (p[0] + 0.5), 0.003 + cell * (p[1] + 0.5), 0.006 * sc + cell * 0.52); di.setMatrixAt(k, dm); });
+    bi.castShadow = true; bi.receiveShadow = true; bi.raycast = () => {}; di.raycast = () => {}; g.add(bi, di);
+  });
+  g.add(hit(bw + wall * 2, bh, 0.05, new THREE.Vector3(0, bh / 2, 0.01)));
+  const pl = new THREE.PointLight(0xffffff, 0, 2.2, 2); pl.position.set(0, bh * 0.45, 0.12 * sc); g.add(pl);
+  return { obj: g, lights: [pl], base: 0.5, update: (S) => { mats.forEach(([bm, dmat, c]) => { bm.emissive.set(S.on ? COL[c] : "#000000"); bm.emissiveIntensity = S.on ? 0.55 + S.bright * 0.5 : 0; dmat.emissive.set(S.on ? "#ffffff" : "#000000"); dmat.emissiveIntensity = S.on ? 2 : 0; }); } };
 };
+// Lego bonsai tree light: wooden stand, black pot with pebbles, brown trunk and pink blossoms; lit it glows purple with a warm strip under the stand.
 BUILD.tree = (it) => {
   const [x, y] = it.at, z = num(it.at[2], 0), g = new THREE.Group(); g.position.set(x, z, y);
-  const lm = new THREE.MeshStandardMaterial({ color: "#5F5E5A", roughness: 0.6, emissive: 0x000000 }), sm = glowMat("#888780");
-  const cone = shadow(new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 14), lm)); cone.position.y = 0.25; const star = sph(0.025, sm); star.position.y = 0.52; g.add(cone, star, hit(0.34, 0.6, 0.34, new THREE.Vector3(0, 0.28, 0)));
-  const pl = new THREE.PointLight(0xfac775, 0, 2.2, 2); pl.position.set(0, 0.3, 0.1); g.add(pl);
-  return { obj: g, lights: [pl], base: 0.6, update: (S) => { lm.color.set(S.on ? "#639922" : "#5F5E5A"); lm.emissive.set(S.on ? "#2f5a10" : "#000000"); lm.emissiveIntensity = S.on ? 0.5 + S.bright * 0.5 : 0; sm.emissive.set(S.on ? "#FAC775" : "#000000"); sm.emissiveIntensity = S.on ? 2 : 0; } };
+  const sc = num(it.scale, 1); g.scale.setScalar(sc);
+  const yaw = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0; g.rotation.y = yaw + (num(it.yaw, 0) * Math.PI) / 180;
+  const wood = std("#5b3a22", { roughness: 0.7 }), dwood = std("#2c1c10"), pot = std("#1a1a1c", { roughness: 0.5 }), trunk = std("#5a3a25", { roughness: 0.6 });
+  const add = (m, px, py, pz) => { m.position.set(px, py, pz); g.add(m); return m; };
+  const box = (w, h, d, mat) => shadow(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat));
+  [[-0.11, -0.075], [0.11, -0.075], [-0.11, 0.075], [0.11, 0.075]].forEach((p) => add(box(0.03, 0.014, 0.03, wood), p[0], 0.007, p[1]));
+  add(box(0.26, 0.012, 0.02, wood), 0, 0.02, -0.07); add(box(0.26, 0.012, 0.02, wood), 0, 0.02, 0.07);
+  for (let i = 0; i < 9; i++) add(box(0.022, 0.008, 0.19, i % 2 ? wood : std("#684428")), -0.1 + i * 0.025, 0.03, 0);
+  const strip = glowMat("#d8c070"); add(box(0.23, 0.006, 0.004, strip), 0, 0.016, 0.097);
+  add(box(0.19, 0.045, 0.13, pot), 0, 0.0575, 0);
+  add(box(0.17, 0.004, 0.11, std("#6f7a40")), 0, 0.082, 0);
+  const pcols = ["#8faa3d", "#e8d4b0", "#a4b85a", "#c9b98a"], pm = pcols.map((c) => glowMat(c)); let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 26; i++) add(cyl(0.007, 0.007, 0.005, pm[i % 4], 8), -0.08 + rnd() * 0.16, 0.087, -0.05 + rnd() * 0.1);
+  const tube = (pts, r) => shadow(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]))), 20, r, 8, false), trunk));
+  g.add(tube([[-0.03, 0.085, 0], [-0.035, 0.11, 0], [-0.015, 0.14, 0], [0.015, 0.165, 0], [0.05, 0.172, 0], [0.085, 0.155, 0]], 0.012));
+  g.add(tube([[-0.015, 0.14, 0], [-0.04, 0.17, 0], [-0.07, 0.19, 0]], 0.006));
+  const white = std("#f2f0ea", { roughness: 0.45 }), bm = glowMat("#e6a8e3"), fm = glowMat("#d44cc5");
+  [[-0.115, 0.205, 0.0], [-0.08, 0.207, 0.01], [-0.045, 0.2, -0.015], [-0.005, 0.2, 0.012], [0.035, 0.195, -0.01], [0.07, 0.195, 0.015], [0.1, 0.175, 0.0], [0.09, 0.15, -0.02], [0.115, 0.14, 0.02]].forEach((p, i) => {
+    add(cyl(0.02, 0.02, 0.003, white, 10), p[0], p[1], p[2]);
+    for (let k = 0; k < 3; k++) { const b = sph(0.0105, bm); b.scale.y = 1.2; add(b, p[0] + (k - 1) * 0.014, p[1] + 0.012, p[2] + ((k + i) % 2 ? 0.008 : -0.008)); }
+    if (i % 2 === 0) add(cyl(0.006, 0.006, 0.003, fm, 8), p[0] + 0.008, p[1] + 0.003, p[2] + 0.02);
+  });
+  g.add(hit(0.3, 0.26, 0.22, new THREE.Vector3(0, 0.12, 0)));
+  const pl = new THREE.PointLight(0xb070ff, 0, 2.4, 2); pl.position.set(0, 0.22, 0.1); g.add(pl);
+  return { obj: g, lights: [pl], base: 0.7, update: (S) => {
+    bm.emissive.set(S.on ? "#9a3cf0" : "#000000"); bm.emissiveIntensity = S.on ? 0.6 + S.bright : 0; fm.emissive.set(S.on ? "#c040e0" : "#000000"); fm.emissiveIntensity = S.on ? 1.5 : 0;
+    strip.emissive.set(S.on ? "#ffc040" : "#000000"); strip.emissiveIntensity = S.on ? 3 : 0; pm.forEach((m) => { m.emissive.set(S.on ? "#ffb040" : "#000000"); m.emissiveIntensity = S.on ? 0.5 : 0; });
+  } };
 };
 BUILD.projector = (it) => {
   const [x, y] = it.at, g = new THREE.Group(); g.position.set(x, 0, y);
