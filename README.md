@@ -275,3 +275,7 @@ Two new things to put in a room: a **Vanity with basins** (one to four oval basi
 ## 0.4.20
 
 The extra, tappable icon now works for every light, downlights and ceiling lights included. It is a separate marker: it is off by default (No icon), you can pick a design, make it bigger or smaller, and drag it away from the light. Moving or resizing the icon never moves the light, and the downlight itself is always drawn as before. A downlight's old "icon design" no longer changes how the fitting looks; if one already had an icon set, that icon now shows as the separate marker.
+
+## 0.4.21
+
+Dragging a light's icon in the 3D preview is now completely free: the icon follows the cursor like a flat sticker on the screen, so you can drop it anywhere, including on the floor. Shift is no longer needed.

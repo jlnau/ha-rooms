@@ -340,6 +340,13 @@ export function createRoom3D(container, opts = {}) {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -z), p = new THREE.Vector3();
     return raycaster.ray.intersectPlane(plane, p) ? [p.x, p.z] : null;
   }
+  // Free placement: the 3D point under the cursor on a plane that faces the camera and passes through ref [x,y,z] (so it follows the cursor like a sticker on the screen).
+  function unprojectFree(ev, ref) {
+    raycaster.setFromCamera(ndc(ev), camera);
+    const n = new THREE.Vector3(); camera.getWorldDirection(n);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, V(ref[0], ref[1], ref[2])), p = new THREE.Vector3();
+    return raycaster.ray.intersectPlane(plane, p) ? [p.x, p.z, p.y] : null;
+  }
   // Where a plan point shows on the canvas (CSS pixels from its top-left corner).
   function project(x, y, z = 0) { camera.updateMatrixWorld(); camera.updateProjectionMatrix(); const v = V(x, y, z).project(camera), r = canvas.getBoundingClientRect(); return [((v.x + 1) / 2) * r.width, ((1 - v.y) / 2) * r.height]; }
 
@@ -360,7 +367,7 @@ export function createRoom3D(container, opts = {}) {
   const update0 = update;
   Object.assign(self, {
     update: (ctx) => { update0(ctx); if (selIx != null) select(selIx); },
-    pick, unproject, project, request, select,
+    pick, unproject, unprojectFree, project, request, select,
     get aspect() { return rig ? rig.aspect : 1.5; },
     get ready() { return !!rig; },
     snapshot() { renderer.render(scene, camera); return canvas.toDataURL("image/png"); },

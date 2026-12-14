@@ -1074,13 +1074,22 @@
       if (d.h === "iconmove") {
         const rm = this._edit.room, W = Number(rm.size[0]), D = Number(rm.size[1]), H = Number(rm.height) || 2.7, it = rm.items[d.i];
         let z = d.o0 ? d.o0[2] : this._iconPos(it)[2], p;
-        if (d.prev && e.shiftKey && this._zpx) { const pr = this._prevPt(e); if (pr) { if (d.vert0 == null) d.vert0 = pr[1]; z = clamp(Math.round((d.o0[2] + (d.vert0 - pr[1]) / this._zpx) * 20) / 20, 0, H); } p = d.o0; }
-        else p = d.prev ? this._toRoomPrev(e, z) : this._toRoom(e);
-        if (!p) return;
         if (!d.o0) d.o0 = this._iconPos(it);
-        if (!d.moved && Math.hypot(p[0] - d.o0[0], p[1] - d.o0[1], z - d.o0[2]) < 0.04 && !d.vert0) return;
-        d.moved = true;
-        const nx = d.prev && e.shiftKey ? d.o0[0] : snap(p[0]), ny = d.prev && e.shiftKey ? d.o0[1] : snap(p[1]);
+        let nx, ny;
+        if (d.prev && this._r3 && this._r3.unprojectFree) {
+          // Free drag in the preview: the icon follows the cursor like a flat sticker on the screen, so it can sit anywhere, floor included.
+          const q = this._r3.unprojectFree(e, d.o0);
+          if (!q) return;
+          if (!d.moved && Math.hypot(q[0] - d.o0[0], q[1] - d.o0[1], q[2] - d.o0[2]) < 0.04) return;
+          d.moved = true;
+          nx = q[0]; ny = q[1]; z = clamp(q[2], 0, H);
+        } else {
+          p = d.prev ? this._toRoomPrev(e, z) : this._toRoom(e);
+          if (!p) return;
+          if (!d.moved && Math.hypot(p[0] - d.o0[0], p[1] - d.o0[1], z - d.o0[2]) < 0.04) return;
+          d.moved = true;
+          nx = snap(p[0]); ny = snap(p[1]);
+        }
         it.iconAt = [r2(clamp(nx, 0, W)), r2(clamp(ny, 0, D)), r2(z)];
         this._dirty = true; this._renderPlan(); this._renderPreviewOnly();
         return;
