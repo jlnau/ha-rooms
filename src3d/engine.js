@@ -99,6 +99,15 @@ export function createRoom3D(container, opts = {}) {
     b.root.traverse((o) => { o.userData.ix = ix; if (es.length) { o.userData.entity = it.entity; o.userData.es = es; o.userData.name = it.name || it.entity; } });
     if (it.lit && !it.aim && b.spots && b.spots.length) { const [x0, y0, x1, y1] = it.lit, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rad = Math.hypot(x1 - x0, y1 - y0) / 2 + 0.4; b.spots.forEach((s) => { s.target.position.set(cx, 0, cy); const d = Math.max(0.5, s.position.y); s.angle = clamp(Math.atan2(rad, d), 0.25, 1.3); s.penumbra = 0.9; }); b.litRegion = true;
     }
+    // Low drawn walls are full height in real life: an invisible tall copy casts shadows so the light stops at them (it never shows).
+    if (it.type === "box" && Array.isArray(it.x) && Array.isArray(it.y) && Array.isArray(it.z)) {
+      const x0 = Math.min(+it.x[0], +it.x[1]), x1 = Math.max(+it.x[0], +it.x[1]), y0 = Math.min(+it.y[0], +it.y[1]), y1 = Math.max(+it.y[0], +it.y[1]), z0 = +it.z[0], z1 = +it.z[1];
+      if (Math.min(x1 - x0, y1 - y0) <= 0.2 && z1 >= 1 && z0 <= 0.05 && z1 < B.H - 0.05) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, B.H - z1, y1 - y0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+        m.position.set((x0 + x1) / 2, (z1 + B.H) / 2, (y0 + y1) / 2); m.castShadow = true; m.userData.noPick = true; m.raycast = () => {};
+        root.add(m); b.wallExt = m;
+      }
+    }
     // Ceiling lights shine like real ones: from the fitting itself, straight down and out in a cone. A coverage box only widens the cone enough to reach its far corner. Walls and doorways shade it (up to about 10 shadow-casting lights a room, depending on the graphics card).
     if ((it.type === "downlights" || it.type === "ceiling") && !it.aim && b.spots && b.spots.length) {
       let n = 0; root.traverse((o) => { if (o.isSpotLight && o.castShadow) n++; });
@@ -114,7 +123,7 @@ export function createRoom3D(container, opts = {}) {
   }
   function rebuildItem(i, it) {
     const k = rig.items.findIndex((b) => b.ix === i);
-    if (k >= 0) { const old = rig.items[k]; rig.root.remove(old.root); old.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); rig.items.splice(k, 1); }
+    if (k >= 0) { const old = rig.items[k]; rig.root.remove(old.root); if (old.wallExt) { rig.root.remove(old.wallExt); old.wallExt.geometry.dispose(); } old.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); rig.items.splice(k, 1); }
     const b = makeItem(it, i, { room, W: rig.W, D: rig.D, H: rig.H, view: rig.view, request }, rig.root);
     if (b) rig.items.push(b);
     applyWallCuts();

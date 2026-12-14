@@ -291,3 +291,7 @@ Downlights and ceiling lights now shine like real ones: each fitting lights from
 ## 0.4.24
 
 Downlights now spread wider (about 66 degrees either side of straight down, with a soft edge), so each fitting lights a big circle around it and the walls stop it. More lights per room now cast shadows: up to about 10, depending on the graphics card.
+
+## 0.4.25
+
+Walls now really block ceiling light. The short walls drawn in a room are full height in real life, so each now has an invisible full-height copy that casts shadows (it never shows). Light from a downlight stops at a wall instead of passing over the top of it, and shows through doorways and gaps with a shadow edge.
