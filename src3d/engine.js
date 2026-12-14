@@ -45,6 +45,7 @@ export function createRoom3D(container, opts = {}) {
     if (rig) {
       animating = false;
       rig.blinds.forEach((bd) => { if (bd.cur < 0) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } else if (Math.abs(bd.cur - bd.target) > 0.002) { const stp = (bd.live ? 0.2 : 0.025) * dt, dd = bd.target - bd.cur; bd.cur += Math.abs(dd) < stp ? dd : Math.sign(dd) * stp; setBlindDrop(bd, bd.cur); animating = true; } else if (bd.cur !== bd.target) { bd.cur = bd.target; setBlindDrop(bd, bd.cur); } });
+      rig.items.forEach((b) => { if (b.tick && b.active) { b.tick(t / 1000); animating = true; } });
       rig.ops.forEach((o) => { if (o.anim != null) { /* reserved for door swing animation */ } });
     }
     if (dirty || animating) { dirty = false; if (selBox) selBox.update(); renderer.render(scene, camera); }

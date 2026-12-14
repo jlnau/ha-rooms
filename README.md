@@ -260,3 +260,6 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.16
 - While you are choosing the area a light brightens ("Select area on plan"), nothing else in the editor can be picked up or dragged (furniture, lights, handles in the plan or the preview) until you finish or cancel.
+
+### 0.4.17
+- The water feature looks like it is running when it is on: a jet and droplets arc out and fall back into the bowl, ripples spread across the water, and the water shimmers and glows. Off, it is a plain still bowl. (Items can now animate while on; only the fountain uses this for now.)

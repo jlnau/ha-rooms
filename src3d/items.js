@@ -360,7 +360,27 @@ const BUILD = {
     const leaf = std("#639922"), l1 = shadow(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.18, 8), leaf)), l2 = l1.clone(); l1.position.set(-0.03, 0.15, 0); l1.rotation.z = 0.3; l2.position.set(0.03, 0.15, 0.01); l2.rotation.z = -0.3;
     g.add(bowl, water, l1, l2, hit(0.28, 0.3, 0.28, new THREE.Vector3(0, 0.12, 0)));
     const pl = new THREE.PointLight(0x4fb7f5, 0, 1.6, 2); pl.position.set(0, 0.15, 0); g.add(pl);
-    return { obj: g, lights: [pl], update(S) { const on = S.on; waterM.color.set(on ? "#4FB7F5" : "#5B6F7A"); waterM.emissive.set(on ? 0x2a8fd0 : 0x000000); waterM.emissiveIntensity = on ? 0.9 : 0; pl.intensity = on ? 0.35 : 0; } };
+    // Running water: a jet from the top of the bowl, droplets arcing out and falling back, and ripples spreading across the surface.
+    const run = new THREE.Group(); run.visible = false; g.add(run);
+    const dropM = new THREE.MeshStandardMaterial({ color: "#d8f1ff", transparent: true, opacity: 0.9, emissive: 0x5fc3ff, emissiveIntensity: 1, roughness: 0.1 });
+    const jetM = new THREE.MeshStandardMaterial({ color: "#cdeeff", transparent: true, opacity: 0.55, emissive: 0x5fc3ff, emissiveIntensity: 0.9, roughness: 0.1, depthWrite: false });
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.012, 0.15, 10, 1, true), jetM); jet.position.y = 0.145; run.add(jet);
+    const NDROP = 40, drops = [];
+    for (let i = 0; i < NDROP; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.0085 + (i % 3) * 0.0015, 7, 5), dropM); run.add(d); drops.push(d); }
+    const ringMs = [], rings = [];
+    for (let k = 0; k < 3; k++) { const m = new THREE.MeshBasicMaterial({ color: "#e6f6ff", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }); const r = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.028, 40), m); r.rotation.x = -Math.PI / 2; r.position.y = 0.0755; run.add(r); ringMs.push(m); rings.push(r); }
+    const out = { obj: g, lights: [pl], active: false };
+    out.tick = (t) => {
+      for (let i = 0; i < NDROP; i++) {
+        const ph = (t * 0.85 + i / NDROP) % 1, a = i * 2.39996, reach = 0.035 + (i % 5) * 0.012, hgt = 0.07 + (i % 4) * 0.02;
+        drops[i].position.set(Math.cos(a) * reach * ph * 1.6, 0.215 + hgt * 4 * ph * (1 - ph) - 0.14 * ph * ph, Math.sin(a) * reach * ph * 1.6);
+      }
+      jet.scale.y = 0.85 + 0.15 * Math.sin(t * 9); jetM.opacity = 0.45 + 0.15 * Math.sin(t * 7 + 1);
+      for (let k = 0; k < 3; k++) { const ph = (t * 0.6 + k / 3) % 1; rings[k].scale.setScalar(0.8 + ph * 3.6); ringMs[k].opacity = 0.55 * (1 - ph) * (1 - ph); }
+      waterM.emissiveIntensity = 0.9 + 0.35 * Math.sin(t * 5);
+    };
+    out.update = (S) => { const on = S.on; out.active = !!on; run.visible = !!on; waterM.color.set(on ? "#4FB7F5" : "#5B6F7A"); waterM.emissive.set(on ? 0x2a8fd0 : 0x000000); waterM.emissiveIntensity = on ? 0.9 : 0; pl.intensity = on ? 0.35 : 0; if (on) out.tick(performance.now() / 1000); };
+    return out;
   },
   plant(it, B) {
     const [x, y] = it.at, z = num(it.at[2], 0), g = new THREE.Group(); g.position.set(x, z, y);
