@@ -287,3 +287,7 @@ A downlight or ceiling light with a coverage box ("lit") now shines from the cei
 ## 0.4.23
 
 Downlights and ceiling lights now shine like real ones: each fitting lights from its own spot, straight down and out in a cone (two fittings give two pools). A coverage box no longer aims the light at its middle; it only widens each cone enough to reach the box's far corner. Walls and doorways still cast shadows.
+
+## 0.4.24
+
+Downlights now spread wider (about 66 degrees either side of straight down, with a soft edge), so each fitting lights a big circle around it and the walls stop it. More lights per room now cast shadows: up to about 10, depending on the graphics card.
