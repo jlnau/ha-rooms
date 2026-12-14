@@ -283,3 +283,7 @@ Dragging a light's icon in the 3D preview is now completely free: the icon follo
 ## 0.4.22
 
 A downlight or ceiling light with a coverage box ("lit") now shines from the ceiling over the whole box, not just near one spot. These lights now cast shadows, so a wall blocks the light and a doorway lets it through with a shadow edge. To keep the 3D view fast, up to six lights per room cast shadows.
+
+## 0.4.23
+
+Downlights and ceiling lights now shine like real ones: each fitting lights from its own spot, straight down and out in a cone (two fittings give two pools). A coverage box no longer aims the light at its middle; it only widens each cone enough to reach the box's far corner. Walls and doorways still cast shadows.

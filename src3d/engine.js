@@ -98,15 +98,17 @@ export function createRoom3D(container, opts = {}) {
     const es = [it.entity].concat(Array.isArray(it.entities) ? it.entities : []).filter(Boolean);
     b.root.traverse((o) => { o.userData.ix = ix; if (es.length) { o.userData.entity = it.entity; o.userData.es = es; o.userData.name = it.name || it.entity; } });
     if (it.lit && !it.aim && b.spots && b.spots.length) { const [x0, y0, x1, y1] = it.lit, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rad = Math.hypot(x1 - x0, y1 - y0) / 2 + 0.4; b.spots.forEach((s) => { s.target.position.set(cx, 0, cy); const d = Math.max(0.5, s.position.y); s.angle = clamp(Math.atan2(rad, d), 0.25, 1.3); s.penumbra = 0.9; }); b.litRegion = true;
-      // A ceiling light with a set coverage box shines from the ceiling over that box, and walls and doorways shade it (up to 6 shadow-casting lights a room, to keep it fast).
-      if (it.type === "downlights" || it.type === "ceiling") {
-        let n = 0; root.traverse((o) => { if (o.isSpotLight && o.castShadow) n++; });
-        b.spots.forEach((s) => {
-          const off = Math.hypot(s.position.x - cx, s.position.z - cy), d = Math.max(0.5, s.position.y);
-          s.angle = clamp(Math.atan2(rad - 0.4 + off + 0.3, d), 0.3, 1.3); s.penumbra = 0.55;
-          if (n < 6) { s.castShadow = true; s.shadow.mapSize.set(512, 512); s.shadow.bias = -0.0008; s.shadow.normalBias = 0.03; s.shadow.camera.near = 0.15; s.shadow.camera.far = d + 3; n++; }
-        });
-      }
+    }
+    // Ceiling lights shine like real ones: from the fitting itself, straight down and out in a cone. A coverage box only widens the cone enough to reach its far corner. Walls and doorways shade it (up to 6 shadow-casting lights a room, to keep it fast).
+    if ((it.type === "downlights" || it.type === "ceiling") && !it.aim && b.spots && b.spots.length) {
+      let n = 0; root.traverse((o) => { if (o.isSpotLight && o.castShadow) n++; });
+      const [x0, y0, x1, y1] = Array.isArray(it.lit) ? it.lit : [0, 0, 0, 0];
+      b.spots.forEach((s) => {
+        const d = Math.max(0.5, s.position.y), far = Array.isArray(it.lit) ? Math.max(...[[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map((c) => Math.hypot(c[0] - s.position.x, c[1] - s.position.z))) : 0;
+        s.target.position.set(s.position.x, 0, s.position.z); s.target.updateMatrixWorld();
+        s.angle = clamp(Math.max(Math.PI / 3.2, Math.atan2(far + 0.2, d)), 0.3, 1.3); s.penumbra = 0.6;
+        if (n < 6) { s.castShadow = true; s.shadow.mapSize.set(512, 512); s.shadow.bias = -0.0008; s.shadow.normalBias = 0.03; s.shadow.camera.near = 0.15; s.shadow.camera.far = d + 3; n++; }
+      });
     }
     return b;
   }
