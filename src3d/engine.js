@@ -105,6 +105,7 @@ export function createRoom3D(container, opts = {}) {
     if (k >= 0) { const old = rig.items[k]; rig.root.remove(old.root); old.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); rig.items.splice(k, 1); }
     const b = makeItem(it, i, { room, W: rig.W, D: rig.D, H: rig.H, view: rig.view, request }, rig.root);
     if (b) rig.items.push(b);
+    applyWallCuts();
   }
 
   function floorTexture(color, W, D, outdoor) {
@@ -124,6 +125,39 @@ export function createRoom3D(container, opts = {}) {
     if (rig.sun.shadow.mapSize.x !== map) { rig.sun.shadow.mapSize.set(map, map); if (rig.sun.shadow.map) { rig.sun.shadow.map.dispose(); rig.sun.shadow.map = null; } }
     rig.sun.castShadow = q !== "off";
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === "low" ? 1 : q === "high" ? 2 : 1.5));
+  }
+
+
+  // Internal walls that sit between the camera and the floor behind them are cut down to a thin footing, like the outer walls on the near sides.
+  function applyWallCuts() {
+    if (!rig) return;
+    const rng = (a) => Array.isArray(a) && a.length === 2 && Number.isFinite(+a[0]) && Number.isFinite(+a[1]) ? [Math.min(+a[0], +a[1]), Math.max(+a[0], +a[1])] : null;
+    const solids = [], walls = [];
+    rig.items.forEach((b) => {
+      const it = b.it, x = rng(it.x), y = rng(it.y); if (!x || !y) return;
+      solids.push([x, y]);
+      const z = rng(it.z) || [0, 0];
+      if (it.type === "box" && Math.min(x[1] - x[0], y[1] - y[0]) <= 0.2 && z[1] >= 1 && z[0] <= 0.05) walls.push({ b, x, y, top: z[1] });
+    });
+    const cam = camera.position, pts = [], step = 0.35;
+    for (let px = step / 2; px < rig.W; px += step) for (let py = step / 2; py < rig.D; py += step) if (!solids.some(([x, y]) => px >= x[0] - 0.1 && px <= x[1] + 0.1 && py >= y[0] - 0.1 && py <= y[1] + 0.1)) pts.push([px, py]);
+    walls.forEach((w) => {
+      let hits = 0;
+      for (const [px, py] of pts) {
+        // segment from the camera to the floor point, against the wall's box (x, height, y)
+        const d = [px - cam.x, 0.05 - cam.y, py - cam.z], lo = [w.x[0], 0, w.y[0]], hi = [w.x[1], w.top, w.y[1]], o = [cam.x, cam.y, cam.z];
+        let t0 = 0, t1 = 1, ok = true;
+        for (let k = 0; k < 3 && ok; k++) {
+          if (Math.abs(d[k]) < 1e-9) { if (o[k] < lo[k] || o[k] > hi[k]) ok = false; continue; }
+          let a = (lo[k] - o[k]) / d[k], c = (hi[k] - o[k]) / d[k]; if (a > c) [a, c] = [c, a];
+          t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 > t1) ok = false;
+        }
+        if (ok && t1 < 0.995) hits++;
+        if (hits >= 2) break;
+      }
+      const cut = hits >= 2, want = cut ? Math.min(1, 0.05 / w.top) : 1;
+      w.b.root.scale.y = want; w.b.cut = cut;
+    });
   }
 
   // ---------- camera ----------
@@ -166,6 +200,7 @@ export function createRoom3D(container, opts = {}) {
     size = [cw, Math.round(cw / aspect)];
     renderer.setSize(size[0], size[1], false); canvas.style.height = "auto"; canvas.style.aspectRatio = size[0] + " / " + size[1];
     camera.aspect = size[0] / size[1]; camera.updateProjectionMatrix();
+    applyWallCuts();
     request();
     if (self.onFit) self.onFit();
   }

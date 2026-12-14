@@ -263,3 +263,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 
 ### 0.4.17
 - The water feature looks like it is running when it is on: a jet and droplets arc out and fall back into the bowl, ripples spread across the water, and the water shimmers and glows. Off, it is a plain still bowl. (Items can now animate while on; only the fountain uses this for now.)
+
+## 0.4.18
+
+Inner walls now cut away like the outer ones. A thin, tall box (a wall) that stands between the camera and the floor behind it is cut down to a thin footing on the ground, so you can see through it. Walls that are not in the way stay full height. This is worked out from the camera angle, so it follows the view setting.
