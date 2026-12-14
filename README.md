@@ -267,3 +267,7 @@ The old inline 2D card and room library are saved under `legacy/` and no longer 
 ## 0.4.18
 
 Inner walls now cut away like the outer ones. A thin, tall box (a wall) that stands between the camera and the floor behind it is cut down to a thin footing on the ground, so you can see through it. Walls that are not in the way stay full height. This is worked out from the camera angle, so it follows the view setting.
+
+## 0.4.19
+
+Two new things to put in a room: a **Vanity with basins** (one to four oval basins, drawers, taps and a mirror; you choose the wall it stands against) and a **Toilet** (cistern, bowl and lid; you choose the way it faces).

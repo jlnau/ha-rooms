@@ -224,6 +224,55 @@ const BUILD = {
     return { obj: g };
   },
   // A dining chair: black leather seat and tall two-tier back on tapered timber legs. at = [x, y] of the seat centre, facing = the way the sitter looks (n/e/s/w), yaw = extra degrees.
+  // A vanity with one or more basins, taps and a mirror. x and y give its footprint, "back" the wall it stands against.
+  vanity(it) {
+    const [x0, x1] = ext(it.x), [y0, y1] = ext(it.y), dx = x1 - x0, dy = y1 - y0, back = it.back || "w";
+    const alongX = back === "n" || back === "s", L = alongX ? dx : dy, P = alongX ? dy : dx, n = Math.max(1, Math.min(4, Math.round(num(it.basins, 2))));
+    const g = new THREE.Group(); g.position.set((x0 + x1) / 2, 0, (y0 + y1) / 2);
+    g.rotation.y = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[back] || 0;
+    const body = std(it.color || "#F1EFE8", { roughness: 0.55 }), top = std(it.top || "#C9C5BB", { roughness: 0.3 }), dark = std("#3A3A38", { roughness: 0.8 });
+    const china = std("#FAFAF8", { roughness: 0.18 }), water = std("#C4CCD0", { roughness: 0.2 }), chrome = std("#C8CCD0", { roughness: 0.15, metalness: 0.9 });
+    const h = num(it.h, 0.85), tt = 0.035, hb = h - tt;
+    g.add(pbox([-L / 2 + 0.03, L / 2 - 0.03], [-P / 2, P / 2 - 0.07], [0, 0.09], dark, 0.004));
+    g.add(pbox([-L / 2, L / 2], [-P / 2, P / 2], [0.09, hb], body, 0.012));
+    g.add(pbox([-L / 2 - 0.005, L / 2 + 0.005], [-P / 2, P / 2 + 0.025], [hb, h], top, 0.01));
+    const w = L / n;
+    for (let i = 0; i < n; i++) {
+      const c = -L / 2 + (i + 0.5) * w;
+      // two drawers under each basin, with bar handles
+      [[0.12, 0.38], [0.42, hb - 0.04]].forEach(([a, b], k) => {
+        g.add(pbox([c - w / 2 + 0.02, c + w / 2 - 0.02], [P / 2 - 0.004, P / 2 + 0.012], [a, b], body, 0.006));
+        g.add(pbox([c - 0.09, c + 0.09], [P / 2 + 0.012, P / 2 + 0.03], [b - 0.05 - (k ? 0 : 0.02), b - 0.035 - (k ? 0 : 0.02)], chrome, 0.004));
+      });
+      // oval basin sunk into the top, with a plug and a tap behind it
+      const rx = Math.min(0.2, w / 2 - 0.06), rim = cyl(rx, rx, 0.018, china, 32); rim.scale.z = (P * 0.62) / (2 * rx) * 1; rim.position.set(c, h + 0.007, 0.02); g.add(rim);
+      const bowl = cyl(rx * 0.86, rx * 0.86, 0.004, water, 32); bowl.scale.z = rim.scale.z; bowl.position.set(c, h + 0.0175, 0.02); bowl.castShadow = false; g.add(bowl);
+      const plug = cyl(0.02, 0.02, 0.005, chrome, 12); plug.position.set(c, h + 0.02, 0.02); g.add(plug);
+      const tap = cyl(0.012, 0.014, 0.1, chrome, 12); tap.position.set(c, h + 0.05, -P / 2 + 0.07); g.add(tap);
+      const spout = cyl(0.008, 0.008, 0.1, chrome, 10); spout.rotation.x = Math.PI / 2; spout.position.set(c, h + 0.095, -P / 2 + 0.12); g.add(spout);
+      const knob = cyl(0.014, 0.014, 0.02, chrome, 10); knob.position.set(c, h + 0.11, -P / 2 + 0.07); g.add(knob);
+    }
+    if (it.mirror !== false) {
+      const mir = pbox([-L / 2 + 0.06, L / 2 - 0.06], [-P / 2, -P / 2 + 0.018], [h + 0.25, h + 1.2], std("#BFD0D8", { roughness: 0.12, metalness: 0.5 }), 0.004); g.add(mir);
+      g.add(pbox([-L / 2 + 0.05, L / 2 - 0.05], [-P / 2, -P / 2 + 0.012], [h + 0.24, h + 1.21], chrome, 0.003));
+    }
+    return { obj: g };
+  },
+  // A toilet: cistern against the wall, bowl in front of it, lid down. "at" is the middle of its back; "facing" is the way it faces.
+  toilet(it) {
+    const [x, y] = it.at, g = new THREE.Group(); g.position.set(x, 0, y);
+    g.rotation.y = ({ s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0) - (num(it.yaw, 0) * Math.PI) / 180;
+    const china = std(it.color || "#FAFAF8", { roughness: 0.16 }), seat = std("#F3F3F0", { roughness: 0.3 }), chrome = std("#C8CCD0", { roughness: 0.15, metalness: 0.9 });
+    const oval = (r0, r1, hh, mat, y0, zc, sz) => { const m = cyl(r0, r1, hh, mat, 32); m.scale.z = sz; m.position.set(0, y0 + hh / 2, zc); g.add(m); return m; };
+    oval(0.1, 0.12, 0.2, china, 0, 0.3, 1.5);          // pedestal under the bowl
+    oval(0.2, 0.12, 0.2, china, 0.2, 0.3, 1.5);        // the bowl, flaring up
+    oval(0.205, 0.205, 0.03, seat, 0.405, 0.3, 1.5);   // seat and lid
+    g.add(pbox([-0.19, 0.19], [0, 0.17], [0.4, 0.82], china, 0.025)); // cistern
+    g.add(pbox([-0.2, 0.2], [0.0, 0.18], [0.82, 0.845], seat, 0.01));  // cistern lid
+    const btn = cyl(0.03, 0.03, 0.012, chrome, 16); btn.position.set(0, 0.853, 0.09); g.add(btn);
+    const hinge = pbox([-0.12, 0.12], [0.17, 0.2], [0.405, 0.43], chrome, 0.004); g.add(hinge);
+    return { obj: g };
+  },
   chair(it) {
     const [x, y] = it.at, g = new THREE.Group(); g.position.set(x, 0, y);
     g.rotation.y = ({ s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 }[it.facing || "s"] || 0) - (num(it.yaw, 0) * Math.PI) / 180;
